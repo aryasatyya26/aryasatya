@@ -19,6 +19,7 @@ export default defineConfig(({ mode }) => {
         input: {
           main: path.resolve(__dirname, 'index.html'),
           knowledgeOdyssey: path.resolve(__dirname, 'knowledge-odyssey.html'),
+          eternalCombat: path.resolve(__dirname, 'games', 'eternal-combat.html'),
         },
       },
       sourcemap: emitSourcemaps ? 'inline' : false,
@@ -27,6 +28,7 @@ export default defineConfig(({ mode }) => {
     plugins: [
 react(),
       tailwindcss(),
+      verifyEternalFightAssets(),
       figmaSiteConfiguration(siteConfiguration),
       figmaErrorOverlayReplay(),
       figmaReactRefreshBoundaryFallback(),
@@ -54,6 +56,24 @@ react(),
     },
   }
 })
+
+function verifyEternalFightAssets(): Plugin {
+  return {
+    name: 'verify-eternal-fight-assets',
+    apply: 'build',
+    buildStart() {
+      const requiredAssets = [
+        path.resolve(__dirname, 'public', 'assets', 'characters', 'player-1', 'fighter.glb'),
+        path.resolve(__dirname, 'public', 'assets', 'characters', 'player-2', 'fighter.glb'),
+      ]
+      for (const source of requiredAssets) {
+        if (!fs.existsSync(source)) {
+          this.error(`Required Eternal Fight character asset is missing: ${path.relative(__dirname, source)}`)
+        }
+      }
+    },
+  }
+}
 
 type FigmaSiteConfiguration = {
   title?: string

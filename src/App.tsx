@@ -11,7 +11,7 @@ type Project = {
   role: string;
   live?: string;
   gameUrl?: string;
-  gameTheme?: "knowledge" | "serene" | "neon" | "shadow" | "cat";
+  gameTheme?: "knowledge" | "serene" | "neon" | "shadow" | "cat" | "eternal";
 };
 
 const projects: Project[] = [
@@ -47,13 +47,13 @@ const projects: Project[] = [
   },
   {
     title: "Street Fighting",
-    label: "1v1 action fighter",
+    label: "3D combat arena",
     description:
-      "An arcade fighting game inspired by classic versus fighters, with punchy hit-stop, responsive controls, and a smooth interface.",
-    technologies: ["HTML5 Canvas", "Physics Engine", "Web Audio API"],
-    role: "Fighting 1v1",
-    gameUrl: "/games/shadow-strike.html",
-    gameTheme: "shadow",
+      "Enter the Kurogane Grand Dojo for a cinematic 3D fighter with a diverse roster, responsive combat, and adaptive AI.",
+    technologies: ["Three.js", "GLB", "Web Audio"],
+    role: "3D Fighting Game",
+    gameUrl: "/games/eternal-combat.html",
+    gameTheme: "eternal",
   },
   {
     title: "My Little Cat",
@@ -835,7 +835,8 @@ function ProjectModal({
               className="game-start-button"
               data-game={project.gameTheme}
             >
-              Start Arya's Game <Icon name="arrow" size={14} />
+              {project.gameTheme === "eternal" ? "Play Now" : "Start Arya's Game"}{" "}
+              <Icon name="arrow" size={14} />
             </button>
           ) : project.live ? (
             <a href={project.live} target="_blank" rel="noreferrer" className="text-link">
@@ -861,6 +862,7 @@ function GameOverlay({
   const isMyLittleCatGame = gamePath.endsWith("/games/my-little-cat.html");
   const isSereneWatersGame = gamePath.endsWith("/games/serene-waters.html");
   const isKnowledgeOdysseyGame = gamePath.endsWith("/knowledge-odyssey.html");
+  const isPortfolioFighterGame = gamePath.endsWith("/games/eternal-combat.html");
   const gameFrameRef = useRef<HTMLIFrameElement>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
@@ -889,7 +891,7 @@ function GameOverlay({
   const overlayClasses = [
     "game-overlay",
     isNeonDashGame && "game-overlay-neon",
-    isStreetFightingGame && "game-overlay-fighter",
+    (isStreetFightingGame || isPortfolioFighterGame) && "game-overlay-fighter",
     isMyLittleCatGame && "game-overlay-cat",
     isSereneWatersGame && "game-overlay-serene",
     isKnowledgeOdysseyGame && "game-overlay-knowledge",
@@ -926,9 +928,13 @@ function GameArtwork({ project }: { project: Project }) {
   const isSerene = project.gameTheme === "serene";
   const isCat = project.gameTheme === "cat";
   const isKnowledge = project.gameTheme === "knowledge";
+  const isEternal = project.gameTheme === "eternal";
 
   return (
-    <div className={`game-artwork game-artwork-${project.gameTheme}`} aria-hidden="true">
+    <div
+      className={`game-artwork game-artwork-${project.gameTheme}${isEternal ? " game-artwork-shadow" : ""}`}
+      aria-hidden="true"
+    >
       <span className="game-art-topline">
         ARYA GAMES //{" "}
         {isKnowledge
@@ -937,7 +943,9 @@ function GameArtwork({ project }: { project: Project }) {
             ? "VOYAGE 001"
             : isNeon
               ? "RUN 001"
-              : isCat
+              : isEternal
+                ? "FIGHT 001"
+                : isCat
                 ? "ROOM 004"
                 : "ARENA 002"}
       </span>

@@ -1,0 +1,678 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Street Fighting — 3D Combat Arena</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Cinzel, Rajdhani, Inter, JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;900&family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;600&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
+  <!-- Font Awesome -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+
+  <style>
+    :root {
+      --obsidian: #08090e;
+      --gold: #d4af37;
+      --gold-light: #f5d77f;
+      --crimson: #e11d48;
+      --cyan-energy: #38bdf8;
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    body, html {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #130e18;
+      font-family: 'Inter', sans-serif;
+      color: #f8fafc;
+    }
+
+    .font-display { font-family: 'Cinzel', serif; }
+    .font-hud { font-family: 'Rajdhani', sans-serif; }
+    .font-mono-code { font-family: 'JetBrains Mono', monospace; }
+
+    #game-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      display: block;
+      z-index: 1;
+    }
+
+    .glass-panel {
+      background: rgba(14, 16, 26, 0.78);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid rgba(212, 175, 55, 0.28);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.09);
+    }
+
+    .glass-card {
+      background: rgba(20, 24, 38, 0.82);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      transition: all 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .glass-card:hover {
+      border-color: rgba(212, 175, 55, 0.55);
+      transform: translateY(-1px);
+      box-shadow: 0 10px 26px rgba(212, 175, 55, 0.15);
+    }
+
+    .roster-choice {
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      background: rgba(2, 6, 23, 0.58);
+      transition: border-color 0.18s ease, background 0.18s ease, transform 0.18s ease;
+    }
+
+    .roster-choice:hover:not(:disabled) {
+      border-color: rgba(245, 215, 127, 0.75);
+      transform: translateY(-1px);
+    }
+
+    .roster-choice[aria-pressed="true"] {
+      border-color: var(--gold-light);
+      background: rgba(212, 175, 55, 0.2);
+      box-shadow: 0 0 18px rgba(212, 175, 55, 0.14);
+    }
+
+    .roster-choice:focus-visible {
+      outline: 2px solid var(--gold-light);
+      outline-offset: 2px;
+    }
+
+    .roster-choice:disabled {
+      cursor: progress;
+      opacity: 0.55;
+    }
+
+    .btn-luxury {
+      background: linear-gradient(135deg, rgba(212, 175, 55, 0.26) 0%, rgba(168, 128, 24, 0.42) 100%);
+      border: 1px solid rgba(212, 175, 55, 0.7);
+      color: #fef3c7;
+      text-shadow: 0 2px 8px rgba(0, 0, 0, 0.65);
+      box-shadow: 0 6px 24px rgba(212, 175, 55, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+      transition: all 0.2s ease;
+    }
+
+    .btn-luxury:hover {
+      background: linear-gradient(135deg, rgba(212, 175, 55, 0.48) 0%, rgba(184, 134, 11, 0.62) 100%);
+      border-color: #f5d77f;
+      box-shadow: 0 8px 30px rgba(212, 175, 55, 0.38);
+      transform: translateY(-1px);
+    }
+
+    .btn-crimson {
+      background: linear-gradient(135deg, rgba(225, 29, 72, 0.3) 0%, rgba(159, 18, 57, 0.48) 100%);
+      border: 1px solid rgba(244, 63, 94, 0.7);
+      color: #ffe4e6;
+      box-shadow: 0 6px 24px rgba(225, 29, 72, 0.24);
+      transition: all 0.2s ease;
+    }
+
+    .btn-crimson:hover {
+      background: linear-gradient(135deg, rgba(225, 29, 72, 0.52) 0%, rgba(190, 18, 60, 0.68) 100%);
+      border-color: #fb7185;
+      box-shadow: 0 8px 30px rgba(225, 29, 72, 0.42);
+      transform: translateY(-1px);
+    }
+
+    .hp-container-p1 {
+      transform: skewX(-18deg);
+      border: 2px solid rgba(212, 175, 55, 0.72);
+      background: rgba(12, 14, 22, 0.88);
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.75);
+      overflow: hidden;
+    }
+
+    .hp-container-p2 {
+      transform: skewX(18deg);
+      border: 2px solid rgba(212, 175, 55, 0.72);
+      background: rgba(12, 14, 22, 0.88);
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.75);
+      overflow: hidden;
+    }
+
+    .hp-fill-p1 {
+      background: linear-gradient(90deg, #b45309 0%, #eab308 55%, #fef08a 100%);
+      transition: width 0.1s ease-out;
+    }
+
+    .hp-fill-p2 {
+      background: linear-gradient(270deg, #9f1239 0%, #e11d48 55%, #fda4af 100%);
+      transition: width 0.1s ease-out;
+    }
+
+    .hp-damage-trail {
+      background: rgba(255, 255, 255, 0.72);
+      transition: width 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .super-bar-p1 {
+      transform: skewX(-18deg);
+      background: rgba(15, 23, 42, 0.88);
+      border: 1px solid rgba(56, 189, 248, 0.5);
+    }
+
+    .super-bar-p2 {
+      transform: skewX(18deg);
+      background: rgba(15, 23, 42, 0.88);
+      border: 1px solid rgba(244, 63, 94, 0.5);
+    }
+
+    @keyframes bannerPop {
+      0% { transform: scale(0.45); opacity: 0; letter-spacing: 0.4em; }
+      60% { transform: scale(1.07); opacity: 1; letter-spacing: 0.14em; }
+      100% { transform: scale(1); opacity: 1; letter-spacing: 0.12em; }
+    }
+    .animate-banner {
+      animation: bannerPop 0.42s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    @keyframes pulseGold {
+      0%, 100% { box-shadow: 0 0 12px rgba(212, 175, 55, 0.45); }
+      50% { box-shadow: 0 0 26px rgba(245, 215, 127, 0.9); }
+    }
+    .super-ready-glow {
+      animation: pulseGold 1.2s infinite ease-in-out;
+    }
+
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: rgba(10, 12, 18, 0.85); }
+    ::-webkit-scrollbar-thumb { background: rgba(212, 175, 55, 0.5); border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(212, 175, 55, 0.8); }
+
+    .dropzone-active {
+      border-color: #f5d77f !important;
+      background: rgba(212, 175, 55, 0.18) !important;
+    }
+
+    #main-menu > div {
+      max-height: calc(100dvh - 1rem);
+    }
+
+    #combat-hud {
+      top: 4.5rem;
+    }
+
+    #combat-controls-bar {
+      bottom: max(0.75rem, env(safe-area-inset-bottom));
+      padding-left: max(0.75rem, env(safe-area-inset-left));
+      padding-right: max(0.75rem, env(safe-area-inset-right));
+    }
+
+    #combat-controls-bar button {
+      min-height: 2.75rem;
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    @media (min-width: 640px) {
+      #combat-hud {
+        top: 3rem;
+      }
+    }
+
+    @media (max-width: 639px) {
+      #main-menu {
+        justify-content: flex-start;
+        padding-top: max(5.5rem, calc(env(safe-area-inset-top) + 5rem));
+        padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+      }
+
+      #main-menu > div {
+        max-height: calc(100dvh - 6.5rem - env(safe-area-inset-bottom));
+      }
+    }
+
+    @media (max-width: 380px) {
+      .mobile-control-layout {
+        gap: 0.5rem;
+      }
+
+      .mobile-direction-pad {
+        width: 7rem;
+        gap: 0.25rem;
+      }
+
+      .mobile-direction-pad button {
+        height: 2.5rem;
+      }
+
+      .mobile-action-pad {
+        flex: 1;
+        min-width: 0;
+        gap: 0.35rem;
+      }
+
+      .mobile-action-pad button {
+        min-width: 0;
+        padding: 0.55rem 0.25rem;
+        font-size: 0.65rem;
+        letter-spacing: 0.06em;
+        white-space: nowrap;
+      }
+    }
+
+    @media (max-height: 500px) and (orientation: landscape) {
+      #main-menu {
+        justify-content: flex-start;
+        padding-top: max(3.5rem, env(safe-area-inset-top));
+        padding-bottom: 0.5rem;
+      }
+
+      #main-menu > div {
+        max-height: calc(100dvh - 4rem);
+      }
+
+      #combat-hud {
+        top: 3.75rem;
+      }
+
+      #combat-controls-bar {
+        bottom: max(0.4rem, env(safe-area-inset-bottom));
+      }
+
+      .mobile-direction-pad button {
+        height: 2.25rem;
+      }
+
+      .mobile-action-pad button {
+        min-height: 2.25rem;
+        padding-top: 0.4rem;
+        padding-bottom: 0.4rem;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 3D WebGL Viewport -->
+  <canvas id="game-canvas"></canvas>
+
+  <!-- Subtle Atmospheric Edge Vignette -->
+  <div class="pointer-events-none fixed inset-0 z-10" style="background: radial-gradient(circle at center, transparent 66%, rgba(8, 6, 12, 0.45) 100%);"></div>
+
+  <!-- ===================================================================== -->
+  <!-- TOP PORTFOLIO & ENGINE TELEMETRY BAR                                  -->
+  <!-- ===================================================================== -->
+  <header class="fixed top-0 left-0 right-0 z-30 flex flex-wrap items-center justify-between gap-2 px-3 py-2 sm:px-6 pointer-events-none">
+    <div class="flex items-center gap-2.5 pointer-events-auto">
+      <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-amber-400/25 to-rose-600/25 border border-amber-400/60 flex items-center justify-center text-amber-300 shadow-lg">
+        <i class="fa-solid fa-torii-gate text-sm"></i>
+      </div>
+      <div>
+        <div class="text-[10px] uppercase tracking-[0.22em] text-amber-300/90 font-hud font-semibold">Public Games • Portfolio Showcase</div>
+        <div class="text-xs sm:text-sm font-display font-bold tracking-wider text-white">STREET FIGHTING</div>
+      </div>
+      <!-- Live FPS & Engine Telemetry Pill -->
+      <div class="hidden md:flex items-center gap-2 ml-2 px-2.5 py-1 rounded-lg bg-slate-950/75 border border-slate-700/70 text-[11px] font-mono-code">
+        <span id="fps-indicator" class="text-emerald-400 font-semibold">60 FPS</span>
+        <span class="text-slate-600">|</span>
+        <span id="gpu-quality-badge" class="text-amber-300 uppercase">HIGH</span>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-1.5 sm:gap-2 pointer-events-auto">
+      <!-- Graphics Quality Selector (LOW / MEDIUM / HIGH) -->
+      <div class="glass-card px-2 py-1 rounded-lg flex items-center gap-1 text-[11px] font-hud font-bold">
+        <i class="fa-solid fa-display text-amber-400 ml-1 hidden sm:inline"></i>
+        <button data-gfx="LOW" class="gfx-btn px-2 py-0.5 rounded text-slate-400 hover:text-white transition-colors">LOW</button>
+        <button data-gfx="MEDIUM" class="gfx-btn px-2 py-0.5 rounded text-slate-400 hover:text-white transition-colors">MED</button>
+        <button data-gfx="HIGH" class="gfx-btn px-2 py-0.5 rounded bg-amber-500/30 text-amber-200 border border-amber-400/50 transition-colors">HIGH</button>
+      </div>
+
+      <!-- Audio Mute Toggle -->
+      <button id="btn-audio-toggle" title="Toggle Web Audio Synthesizer" class="glass-card px-2.5 py-1.5 rounded-lg text-xs font-hud font-semibold tracking-wider text-slate-200 flex items-center gap-1.5">
+        <i id="audio-icon" class="fa-solid fa-volume-high text-amber-400"></i>
+        <span class="hidden lg:inline" id="audio-label">SFX ON</span>
+      </button>
+
+      <button id="btn-pause-toggle" class="hidden glass-card px-2.5 py-1.5 rounded-lg text-xs font-hud font-semibold tracking-wider text-amber-200 border-amber-400/50 flex items-center gap-1.5" aria-label="Pause game">
+        <i class="fa-solid fa-pause"></i>
+        <span class="hidden sm:inline">Pause</span>
+      </button>
+
+      <button id="btn-exit-game" class="hidden glass-card px-2.5 py-1.5 rounded-lg text-xs font-hud font-semibold tracking-wider text-rose-300 border-rose-500/50 flex items-center gap-1.5">
+        <i class="fa-solid fa-arrow-right-from-bracket"></i>
+        <span class="hidden sm:inline">Exit Game</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- ===================================================================== -->
+  <!-- FIGHTING HUD (VISIBLE DURING ACTIVE COMBAT)                           -->
+  <!-- ===================================================================== -->
+  <div id="combat-hud" class="hidden fixed inset-x-0 top-12 z-20 px-3 sm:px-8 pointer-events-none">
+    <div class="max-w-6xl mx-auto">
+      <div class="grid grid-cols-12 items-center gap-2 sm:gap-4">
+        
+        <!-- PLAYER 1 HUD -->
+        <div class="col-span-5 flex flex-col gap-1">
+          <div class="flex items-end justify-between px-1">
+            <div class="flex items-center gap-2">
+              <span class="px-1.5 py-0.5 text-[10px] font-hud font-bold bg-amber-500/25 border border-amber-400/60 text-amber-200 rounded">P1</span>
+              <span id="hud-p1-name" class="font-display font-bold text-xs sm:text-base tracking-wider text-white truncate max-w-[110px] sm:max-w-[200px]">KENJI</span>
+            </div>
+            <div class="flex items-center gap-1.5" id="p1-round-orbs">
+              <span class="w-3 h-3 rounded-full border border-amber-400/70 bg-slate-900/80 transition-all"></span>
+              <span class="w-3 h-3 rounded-full border border-amber-400/70 bg-slate-900/80 transition-all"></span>
+            </div>
+          </div>
+          <div class="hp-container-p1 h-5 sm:h-6 w-full relative rounded-sm">
+            <div id="p1-hp-trail" class="hp-damage-trail absolute inset-y-0 right-0" style="width: 100%;"></div>
+            <div id="p1-hp-fill" class="hp-fill-p1 absolute inset-y-0 right-0" style="width: 100%;"></div>
+          </div>
+          <div class="flex items-center justify-between gap-2 mt-0.5">
+            <div id="super-wrap-p1" class="super-bar-p1 h-2.5 w-3/4 rounded-sm overflow-hidden">
+              <div id="p1-super-fill" class="h-full bg-gradient-to-r from-sky-600 via-cyan-400 to-amber-300 transition-all duration-150" style="width: 25%;"></div>
+            </div>
+            <span id="p1-super-label" class="text-[10px] font-hud font-bold tracking-widest text-cyan-200">25%</span>
+          </div>
+        </div>
+
+        <!-- CENTER TIMER & ROUND INDICATOR -->
+        <div class="col-span-2 flex flex-col items-center justify-center">
+          <div id="hud-round-text" class="text-[10px] sm:text-xs font-hud font-bold tracking-[0.2em] text-amber-300 uppercase">ROUND 1</div>
+          <div class="glass-panel px-2.5 sm:px-4 py-1 rounded-xl border-amber-400/60 mt-0.5">
+            <span id="hud-timer" class="font-display font-black text-xl sm:text-3xl text-white tracking-wider">99</span>
+          </div>
+        </div>
+
+        <!-- PLAYER 2 HUD -->
+        <div class="col-span-5 flex flex-col gap-1">
+          <div class="flex items-end justify-between px-1">
+            <div class="flex items-center gap-1.5" id="p2-round-orbs">
+              <span class="w-3 h-3 rounded-full border border-rose-400/70 bg-slate-900/80 transition-all"></span>
+              <span class="w-3 h-3 rounded-full border border-rose-400/70 bg-slate-900/80 transition-all"></span>
+            </div>
+            <div class="flex items-center gap-2">
+              <span id="hud-p2-name" class="font-display font-bold text-xs sm:text-base tracking-wider text-white truncate max-w-[110px] sm:max-w-[200px]">RYUJIN</span>
+              <span id="hud-p2-badge" class="px-1.5 py-0.5 text-[10px] font-hud font-bold bg-rose-500/25 border border-rose-400/60 text-rose-200 rounded">AI</span>
+            </div>
+          </div>
+          <div class="hp-container-p2 h-5 sm:h-6 w-full relative rounded-sm">
+            <div id="p2-hp-trail" class="hp-damage-trail absolute inset-y-0 left-0" style="width: 100%;"></div>
+            <div id="p2-hp-fill" class="hp-fill-p2 absolute inset-y-0 left-0" style="width: 100%;"></div>
+          </div>
+          <div class="flex items-center justify-between gap-2 mt-0.5">
+            <span id="p2-super-label" class="text-[10px] font-hud font-bold tracking-widest text-rose-200">25%</span>
+            <div id="super-wrap-p2" class="super-bar-p2 h-2.5 w-3/4 rounded-sm overflow-hidden flex justify-end">
+              <div id="p2-super-fill" class="h-full bg-gradient-to-l from-rose-600 via-pink-500 to-amber-300 transition-all duration-150" style="width: 25%;"></div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- COMBO CALLOUTS -->
+      <div class="flex justify-between items-start mt-5 px-2">
+        <div id="p1-combo-box" class="opacity-0 transition-opacity duration-200">
+          <div class="font-display font-black text-2xl sm:text-4xl text-amber-300 drop-shadow-[0_2px_12px_rgba(245,158,11,0.85)]">
+            <span id="p1-combo-count">2</span> HITS
+          </div>
+          <div id="p1-combo-dmg" class="text-xs font-hud font-bold tracking-widest text-amber-100 uppercase">45 DAMAGE</div>
+        </div>
+
+        <div id="p2-combo-box" class="opacity-0 transition-opacity duration-200 text-right">
+          <div class="font-display font-black text-2xl sm:text-4xl text-rose-400 drop-shadow-[0_2px_12px_rgba(225,29,72,0.85)]">
+            <span id="p2-combo-count">2</span> HITS
+          </div>
+          <div id="p2-combo-dmg" class="text-xs font-hud font-bold tracking-widest text-rose-100 uppercase">45 DAMAGE</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- CENTER ANNOUNCER BANNER                                               -->
+  <!-- ===================================================================== -->
+  <div id="announcer-overlay" class="hidden fixed inset-0 z-30 flex flex-col items-center justify-center pointer-events-none px-4">
+    <div id="announcer-sub" class="text-xs sm:text-sm font-hud font-bold tracking-[0.4em] text-amber-300 uppercase mb-1 drop-shadow"></div>
+    <div id="announcer-main" class="font-display font-black text-4xl sm:text-7xl text-center text-transparent bg-clip-text bg-gradient-to-b from-white via-amber-200 to-amber-500 drop-shadow-[0_8px_30px_rgba(0,0,0,0.95)]">
+      FIGHT!
+    </div>
+    <div id="match-over-actions" class="hidden pointer-events-auto mt-8 flex flex-wrap items-center justify-center gap-4">
+      <div id="match-stats-summary" class="w-full text-center text-xs sm:text-sm font-hud tracking-wider text-slate-200"></div>
+      <button id="btn-rematch" class="btn-luxury px-7 py-3 rounded-xl font-hud font-bold text-base tracking-widest uppercase flex items-center gap-2">
+        <i class="fa-solid fa-rotate-right"></i> Rematch
+      </button>
+      <button id="btn-character-selection" class="glass-card px-7 py-3 rounded-xl font-hud font-bold text-base tracking-widest uppercase flex items-center gap-2 text-amber-100">
+        <i class="fa-solid fa-users"></i> Character Selection
+      </button>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- ON-SCREEN CONTROLS BAR                                                -->
+  <!-- ===================================================================== -->
+  <div id="combat-controls-bar" class="hidden fixed inset-x-0 z-20 px-3 sm:px-6 pointer-events-none">
+    <div class="max-w-6xl mx-auto flex flex-col md:flex-row items-center justify-between gap-3">
+      <div class="hidden lg:flex glass-panel px-4 py-2 rounded-xl items-center gap-5 text-[11px] font-hud tracking-wider text-slate-200 pointer-events-auto">
+        <div id="p1-legend-text"><span class="text-amber-300 font-bold">P1:</span> [A/D] Move • [W] Jump • [S] Guard • [F] Jab/Cross • [G] Kick • [H] Special • [R] Dash</div>
+        <div class="h-3 w-px bg-slate-600"></div>
+        <div id="p2-legend-text"><span class="text-rose-300 font-bold">P2 (AI):</span> Autonomous Combat AI Active</div>
+      </div>
+
+      <!-- Mobile / Quick Touch Pad -->
+      <div class="mobile-control-layout flex lg:hidden w-full justify-between items-end pointer-events-auto gap-2">
+        <div class="mobile-direction-pad grid grid-cols-3 gap-1.5 w-36">
+          <div></div>
+          <button data-touch="up" aria-label="Move up or jump" class="glass-card h-11 rounded-xl flex items-center justify-center text-amber-300 active:bg-amber-500/30"><i class="fa-solid fa-chevron-up"></i></button>
+          <div></div>
+          <button data-touch="left" aria-label="Move left" class="glass-card h-11 rounded-xl flex items-center justify-center text-amber-300 active:bg-amber-500/30"><i class="fa-solid fa-chevron-left"></i></button>
+          <button data-touch="down" aria-label="Guard" class="glass-card h-11 rounded-xl flex items-center justify-center text-sky-300 active:bg-sky-500/30" title="Guard"><i class="fa-solid fa-shield"></i></button>
+          <button data-touch="right" aria-label="Move right" class="glass-card h-11 rounded-xl flex items-center justify-center text-amber-300 active:bg-amber-500/30"><i class="fa-solid fa-chevron-right"></i></button>
+        </div>
+
+        <div class="mobile-action-pad grid grid-cols-2 gap-2">
+          <button data-touch="punch" aria-label="Punch: alternates Jab and Cross" class="btn-luxury w-full px-4 py-2.5 rounded-xl font-hud font-bold text-xs tracking-wider"><span id="primary-attack-label">PUNCH</span></button>
+          <button data-touch="kick" class="btn-luxury w-full px-4 py-2.5 rounded-xl font-hud font-bold text-xs tracking-wider">KICK</button>
+          <button data-touch="dash" class="glass-card w-full px-4 py-2.5 rounded-xl font-hud font-bold text-xs tracking-wider text-sky-300 border-sky-400/40">DASH</button>
+          <button data-touch="special" class="btn-crimson w-full px-4 py-2.5 rounded-xl font-hud font-bold text-xs tracking-wider">SPECIAL</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MAIN MENU OVERLAY (SUNSET GRAND DOJO SHOWCASE)                        -->
+  <!-- ===================================================================== -->
+  <div id="main-menu" class="fixed inset-0 z-20 flex flex-col items-center justify-center p-4 sm:p-6 pointer-events-none">
+    <div class="max-w-3xl w-full max-h-[calc(100vh-1rem)] glass-panel rounded-3xl p-6 sm:p-9 text-center pointer-events-auto relative overflow-x-hidden overflow-y-auto">
+      <div class="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-amber-500/15 border border-amber-400/40 text-amber-200 text-[11px] font-hud font-bold tracking-[0.22em] uppercase mb-3">
+        <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping"></span>
+        THREE-DIMENSIONAL ARCADE COMBAT
+      </div>
+
+      <h1 class="font-display font-black text-3xl sm:text-5xl md:text-6xl tracking-wider text-transparent bg-clip-text bg-gradient-to-b from-white via-amber-100 to-amber-400 drop-shadow-sm">
+        STREET FIGHTING
+      </h1>
+      <p class="font-hud font-semibold text-sm sm:text-lg tracking-[0.35em] text-amber-300 uppercase mt-1 mb-4">
+        Kurogane Grand Dojo • 3D Arena
+      </p>
+
+      <p class="text-xs sm:text-sm text-slate-200/90 max-w-xl mx-auto leading-relaxed mb-6">
+        Step into the Kurogane Grand Dojo and fight with the featured roster.
+      </p>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-5 text-left">
+        <section class="p-3 rounded-xl bg-slate-950/65 border border-amber-400/30">
+          <div class="flex items-center justify-between gap-2 mb-2">
+            <div class="text-[10px] font-hud font-bold uppercase tracking-wider text-amber-400">Player 1 · Choose Fighter</div>
+            <div id="menu-p1-summary" class="text-[10px] font-display font-bold text-white truncate">Loading...</div>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+            <button type="button" data-roster-select data-roster-slot="p1" data-character-id="player1" aria-pressed="true" class="roster-choice w-full rounded-lg px-2.5 py-2 text-left">
+              <span class="block text-[9px] font-hud font-bold tracking-widest text-amber-300">FIGHTER 01</span>
+              <span data-roster-name="player1" class="block mt-0.5 text-[11px] font-display font-bold text-white truncate">AURELIUS</span>
+            </button>
+            <button type="button" data-roster-select data-roster-slot="p1" data-character-id="player2" aria-pressed="false" class="roster-choice w-full rounded-lg px-2.5 py-2 text-left">
+              <span class="block text-[9px] font-hud font-bold tracking-widest text-rose-300">FIGHTER 02</span>
+              <span data-roster-name="player2" class="block mt-0.5 text-[11px] font-display font-bold text-white truncate">VALERIUS</span>
+            </button>
+            <button type="button" data-roster-select data-roster-slot="p1" data-character-id="warming" aria-pressed="false" class="roster-choice w-full rounded-lg px-2.5 py-2 text-left">
+              <span class="block text-[9px] font-hud font-bold tracking-widest text-sky-300">FIGHTER 03</span>
+              <span data-roster-name="warming" class="block mt-0.5 text-[11px] font-display font-bold text-white truncate">WARMING</span>
+            </button>
+            <button type="button" data-roster-select data-roster-slot="p1" data-character-id="uppercut" aria-pressed="false" class="roster-choice w-full rounded-lg px-2.5 py-2 text-left">
+              <span class="block text-[9px] font-hud font-bold tracking-widest text-violet-300">FIGHTER 04</span>
+              <span data-roster-name="uppercut" class="block mt-0.5 text-[11px] font-display font-bold text-white truncate">UPPERCUT</span>
+            </button>
+            <button type="button" data-roster-select data-roster-slot="p1" data-character-id="fist" aria-pressed="false" class="roster-choice w-full rounded-lg px-2.5 py-2 text-left">
+              <span class="block text-[9px] font-hud font-bold tracking-widest text-orange-300">FIGHTER 05</span>
+              <span data-roster-name="fist" class="block mt-0.5 text-[11px] font-display font-bold text-white truncate">FIST</span>
+            </button>
+            <button type="button" data-roster-select data-roster-slot="p1" data-character-id="kick" aria-pressed="false" class="roster-choice w-full rounded-lg px-2.5 py-2 text-left">
+              <span class="block text-[9px] font-hud font-bold tracking-widest text-emerald-300">FIGHTER 06</span>
+              <span data-roster-name="kick" class="block mt-0.5 text-[11px] font-display font-bold text-white truncate">KICK</span>
+            </button>
+            <button type="button" data-roster-select data-roster-slot="p1" data-character-id="quad" aria-pressed="false" class="roster-choice w-full rounded-lg px-2.5 py-2 text-left">
+              <span class="block text-[9px] font-hud font-bold tracking-widest text-cyan-300">FIGHTER 07</span>
+              <span data-roster-name="quad" class="block mt-0.5 text-[11px] font-display font-bold text-white truncate">QUAD</span>
+            </button>
+          </div>
+        </section>
+        <section class="p-3 rounded-xl bg-slate-950/65 border border-rose-500/30">
+          <div class="flex items-center justify-between gap-2 mb-2">
+            <div class="text-[10px] font-hud font-bold uppercase tracking-wider text-rose-400">Player 2 / AI · Choose Fighter</div>
+            <div id="menu-p2-summary" class="text-[10px] font-display font-bold text-white truncate">Loading...</div>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+            <button type="button" data-roster-select data-roster-slot="p2" data-character-id="player1" aria-pressed="false" class="roster-choice w-full rounded-lg px-2.5 py-2 text-left">
+              <span class="block text-[9px] font-hud font-bold tracking-widest text-amber-300">FIGHTER 01</span>
+              <span data-roster-name="player1" class="block mt-0.5 text-[11px] font-display font-bold text-white truncate">AURELIUS</span>
+            </button>
+            <button type="button" data-roster-select data-roster-slot="p2" data-character-id="player2" aria-pressed="true" class="roster-choice w-full rounded-lg px-2.5 py-2 text-left">
+              <span class="block text-[9px] font-hud font-bold tracking-widest text-rose-300">FIGHTER 02</span>
+              <span data-roster-name="player2" class="block mt-0.5 text-[11px] font-display font-bold text-white truncate">VALERIUS</span>
+            </button>
+            <button type="button" data-roster-select data-roster-slot="p2" data-character-id="warming" aria-pressed="false" class="roster-choice w-full rounded-lg px-2.5 py-2 text-left">
+              <span class="block text-[9px] font-hud font-bold tracking-widest text-sky-300">FIGHTER 03</span>
+              <span data-roster-name="warming" class="block mt-0.5 text-[11px] font-display font-bold text-white truncate">WARMING</span>
+            </button>
+            <button type="button" data-roster-select data-roster-slot="p2" data-character-id="uppercut" aria-pressed="false" class="roster-choice w-full rounded-lg px-2.5 py-2 text-left">
+              <span class="block text-[9px] font-hud font-bold tracking-widest text-violet-300">FIGHTER 04</span>
+              <span data-roster-name="uppercut" class="block mt-0.5 text-[11px] font-display font-bold text-white truncate">UPPERCUT</span>
+            </button>
+            <button type="button" data-roster-select data-roster-slot="p2" data-character-id="fist" aria-pressed="false" class="roster-choice w-full rounded-lg px-2.5 py-2 text-left">
+              <span class="block text-[9px] font-hud font-bold tracking-widest text-orange-300">FIGHTER 05</span>
+              <span data-roster-name="fist" class="block mt-0.5 text-[11px] font-display font-bold text-white truncate">FIST</span>
+            </button>
+            <button type="button" data-roster-select data-roster-slot="p2" data-character-id="kick" aria-pressed="false" class="roster-choice w-full rounded-lg px-2.5 py-2 text-left">
+              <span class="block text-[9px] font-hud font-bold tracking-widest text-emerald-300">FIGHTER 06</span>
+              <span data-roster-name="kick" class="block mt-0.5 text-[11px] font-display font-bold text-white truncate">KICK</span>
+            </button>
+            <button type="button" data-roster-select data-roster-slot="p2" data-character-id="quad" aria-pressed="false" class="roster-choice w-full rounded-lg px-2.5 py-2 text-left">
+              <span class="block text-[9px] font-hud font-bold tracking-widest text-cyan-300">FIGHTER 07</span>
+              <span data-roster-name="quad" class="block mt-0.5 text-[11px] font-display font-bold text-white truncate">QUAD</span>
+            </button>
+          </div>
+        </section>
+      </div>
+      <div id="roster-style-preview" class="grid grid-cols-1 sm:grid-cols-2 gap-2 mb-5 text-left text-[10px] sm:text-xs font-hud text-slate-300">
+        <div class="rounded-lg border border-amber-400/20 bg-amber-950/25 p-2.5">
+          <div id="menu-p1-style" class="font-bold tracking-wider text-amber-200">DRAGON ARTS</div>
+          <div id="menu-p1-signature" class="mt-0.5 text-slate-400">Dragon Fist · Meteor Strike</div>
+        </div>
+        <div class="rounded-lg border border-rose-400/20 bg-rose-950/25 p-2.5">
+          <div id="menu-p2-style" class="font-bold tracking-wider text-rose-200">TITAN HEAVY ARTS</div>
+          <div id="menu-p2-signature" class="mt-0.5 text-slate-400">Titan Smash · Ground Breaker</div>
+        </div>
+      </div>
+
+      <div id="character-loading" class="mb-5 p-3 rounded-xl bg-slate-950/65 border border-slate-700/70 text-left">
+        <div class="flex items-center justify-between gap-3 text-[11px] font-hud font-semibold tracking-wider text-slate-300">
+          <span id="character-loading-status">Loading fighters · 0%</span>
+          <span class="whitespace-nowrap">
+            P1 <span data-character-progress="player1">0%</span>
+            &nbsp; P2 <span data-character-progress="player2">0%</span>
+          </span>
+        </div>
+        <div class="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-800">
+          <div id="character-loading-bar" class="h-full w-0 bg-gradient-to-r from-amber-400 to-rose-500 transition-[width] duration-200"></div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 mb-5 text-left">
+        <button id="btn-mode-ai" data-start-match disabled aria-disabled="true" class="glass-card p-4 rounded-2xl border-amber-400/45 group flex flex-col justify-between disabled:opacity-45 disabled:cursor-wait">
+          <div>
+            <div class="w-9 h-9 rounded-xl bg-amber-500/20 border border-amber-400/50 flex items-center justify-center text-amber-300 mb-2.5 group-hover:scale-110 transition-transform">
+              <i class="fa-solid fa-khanda"></i>
+            </div>
+            <div class="font-display font-bold text-base text-white">Arcade VS AI</div>
+            <p class="text-xs text-slate-300/85 mt-1">Fight adaptive dojo AI with spacing, guard reactions &amp; combos.</p>
+          </div>
+          <div class="mt-3 text-[11px] font-hud font-bold tracking-widest text-amber-300 uppercase flex items-center gap-1">
+            Start Match <i class="fa-solid fa-arrow-right text-[10px]"></i>
+          </div>
+        </button>
+
+        <button id="btn-mode-2p" data-start-match disabled aria-disabled="true" class="glass-card p-4 rounded-2xl border-rose-500/45 group flex flex-col justify-between disabled:opacity-45 disabled:cursor-wait">
+          <div>
+            <div class="w-9 h-9 rounded-xl bg-rose-500/20 border border-rose-400/50 flex items-center justify-center text-rose-300 mb-2.5 group-hover:scale-110 transition-transform">
+              <i class="fa-solid fa-user-group"></i>
+            </div>
+            <div class="font-display font-bold text-base text-white">2-Player Local</div>
+            <p class="text-xs text-slate-300/85 mt-1">Local keyboard duel (P1: WASD+FGH, P2: Arrows+JKLU).</p>
+          </div>
+          <div class="mt-3 text-[11px] font-hud font-bold tracking-widest text-rose-300 uppercase flex items-center gap-1">
+            Start Duel <i class="fa-solid fa-arrow-right text-[10px]"></i>
+          </div>
+        </button>
+
+      </div>
+
+      <!-- AI Difficulty & Bottom Bar -->
+      <div class="flex flex-col sm:flex-row items-center justify-between gap-3 pt-3.5 border-t border-slate-800">
+        <div class="flex items-center gap-2 text-xs font-hud">
+          <span class="text-slate-300 uppercase tracking-wider">AI Difficulty:</span>
+          <select id="ai-difficulty-select" class="bg-slate-900 border border-amber-400/40 rounded-lg px-2.5 py-1 text-amber-200 font-semibold focus:outline-none">
+            <option value="easy">Initiate (Easy)</option>
+            <option value="normal" selected>Sensei (Normal)</option>
+            <option value="hard">Grandmaster (Hard)</option>
+          </select>
+        </div>
+
+        <span class="text-[11px] font-hud text-slate-500">Move · Jump · Guard · Punch · Kick · Special</span>
+      </div>
+    </div>
+  </div>
+
+  <div id="pause-overlay" class="hidden fixed inset-0 z-40 flex items-center justify-center bg-black/75 backdrop-blur-md p-4">
+    <div class="glass-panel w-full max-w-sm rounded-3xl p-7 text-center">
+      <p class="text-[11px] font-hud font-bold tracking-[0.3em] text-amber-300 uppercase">Kurogane Grand Dojo</p>
+      <h2 class="mt-2 font-display font-black text-3xl text-white">PAUSED</h2>
+      <div class="mt-6 grid gap-3">
+        <button id="btn-pause-resume" class="btn-luxury rounded-xl px-5 py-3 font-hud font-bold tracking-widest uppercase">Resume</button>
+        <button id="btn-pause-rematch" class="glass-card rounded-xl px-5 py-3 font-hud font-bold tracking-widest uppercase text-amber-100">Rematch</button>
+        <button id="btn-pause-exit" class="glass-card rounded-xl px-5 py-3 font-hud font-bold tracking-widest uppercase text-rose-200">Exit Game</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification Banner -->
+  <div id="toast-box" class="fixed bottom-16 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-opacity duration-300">
+    <div id="toast-text" class="glass-panel px-4 py-2 rounded-full text-xs font-hud font-bold tracking-wider text-amber-200 border-amber-400/60 shadow-xl"></div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- COMPLETE 3D FIGHTING ENGINE MODULE (HUMANOID RIG + ULTRA PBR + DOJO)  -->
+  <!-- ===================================================================== -->
+  <script type="module" src="/src/games/eternal-fight.js"></script>
+</body>
+</html>
