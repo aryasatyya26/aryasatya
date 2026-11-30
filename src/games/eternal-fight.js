@@ -2133,6 +2133,7 @@ class GrandDojoArena {
     if (this.petals) {
       this.scene.remove(this.petals);
       this.petals.geometry.dispose();
+      this.petals.material.dispose();
     }
     const geo = new THREE.BufferGeometry();
     const pos = new Float32Array(count * 3);
@@ -2744,16 +2745,20 @@ class EternalFightGame {
     // Section E: Ultra Graphics Renderer Configuration
     this.renderer = new THREE.WebGLRenderer({
       canvas: this.canvas,
-      antialias: true,
+      antialias: !window.matchMedia('(max-width: 900px)').matches,
       powerPreference: 'high-performance'
     });
     this.renderer.setSize(window.innerWidth, window.innerHeight);
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setPixelRatio(
+      Math.min(window.devicePixelRatio || 1, window.matchMedia('(max-width: 900px)').matches ? 1.35 : 1.75),
+    );
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.18;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.autoUpdate = false;
+    this.renderer.shadowMap.needsUpdate = true;
 
     const maxAniso = this.renderer.capabilities.getMaxAnisotropy();
 
@@ -2775,7 +2780,10 @@ class EternalFightGame {
     this.ai = new AIController();
     this.ultiSystem = new UltimateCutsceneSystem(this);
 
-    this.graphicsQuality = 'HIGH';
+    const isLowPowerDevice = navigator.hardwareConcurrency
+      ? navigator.hardwareConcurrency <= 4
+      : window.matchMedia('(max-width: 900px)').matches;
+    this.graphicsQuality = isLowPowerDevice ? 'LOW' : 'HIGH';
     this.arenaLimit = 8.0;
     this.gamePhase = 'menu';
     this.gameMode = 'ai';
@@ -2794,6 +2802,27 @@ class EternalFightGame {
 
     this.keys = {};
     this.touchInput = { left: false, right: false, up: false, down: false };
+    this.hudUpdateAccumulator = 0;
+    this.pausedRenderAccumulator = 0;
+    this.shadowRenderFrame = 0;
+    this.hudElements = {
+      p1HpFill: document.getElementById('p1-hp-fill'),
+      p1HpTrail: document.getElementById('p1-hp-trail'),
+      p2HpFill: document.getElementById('p2-hp-fill'),
+      p2HpTrail: document.getElementById('p2-hp-trail'),
+      p1SuperFill: document.getElementById('p1-super-fill'),
+      p1SuperLabel: document.getElementById('p1-super-label'),
+      p1SuperWrap: document.getElementById('super-wrap-p1'),
+      p2SuperFill: document.getElementById('p2-super-fill'),
+      p2SuperLabel: document.getElementById('p2-super-label'),
+      p2SuperWrap: document.getElementById('super-wrap-p2'),
+      p1ComboBox: document.getElementById('p1-combo-box'),
+      p1ComboCount: document.getElementById('p1-combo-count'),
+      p1ComboDmg: document.getElementById('p1-combo-dmg'),
+      p2ComboBox: document.getElementById('p2-combo-box'),
+      p2ComboCount: document.getElementById('p2-combo-count'),
+      p2ComboDmg: document.getElementById('p2-combo-dmg'),
+    };
 
     // FPS Telemetry tracking
     this.fpsFrames = 0;
@@ -2802,6 +2831,7 @@ class EternalFightGame {
 
     this.initFighters();
     this.loadConfiguredFighters();
+    this.setGraphicsQuality(this.graphicsQuality);
     this.bindEvents();
 
     this.clock = new THREE.Clock();
@@ -3351,36 +3381,37 @@ class EternalFightGame {
   updateHUD() {
     const p1Pct = (this.p1.hp / this.p1.maxHp) * 100;
     const p2Pct = (this.p2.hp / this.p2.maxHp) * 100;
+    const hud = this.hudElements;
 
-    document.getElementById('p1-hp-fill').style.width = `${p1Pct}%`;
-    document.getElementById('p1-hp-trail').style.width = `${p1Pct}%`;
-    document.getElementById('p2-hp-fill').style.width = `${p2Pct}%`;
-    document.getElementById('p2-hp-trail').style.width = `${p2Pct}%`;
+    hud.p1HpFill.style.width = `${p1Pct}%`;
+    hud.p1HpTrail.style.width = `${p1Pct}%`;
+    hud.p2HpFill.style.width = `${p2Pct}%`;
+    hud.p2HpTrail.style.width = `${p2Pct}%`;
 
     const s1 = Math.floor(this.p1.superMeter);
     const s2 = Math.floor(this.p2.superMeter);
-    document.getElementById('p1-super-fill').style.width = `${s1}%`;
-    document.getElementById('p1-super-label').textContent = s1 >= 50 ? `${s1}% [SPECIAL READY]` : `${s1}%`;
-    document.getElementById('super-wrap-p1').classList.toggle('super-ready-glow', s1 >= 50);
+    hud.p1SuperFill.style.width = `${s1}%`;
+    hud.p1SuperLabel.textContent = s1 >= 50 ? `${s1}% [SPECIAL READY]` : `${s1}%`;
+    hud.p1SuperWrap.classList.toggle('super-ready-glow', s1 >= 50);
 
-    document.getElementById('p2-super-fill').style.width = `${s2}%`;
-    document.getElementById('p2-super-label').textContent = s2 >= 50 ? `[SPECIAL READY] ${s2}%` : `${s2}%`;
-    document.getElementById('super-wrap-p2').classList.toggle('super-ready-glow', s2 >= 50);
+    hud.p2SuperFill.style.width = `${s2}%`;
+    hud.p2SuperLabel.textContent = s2 >= 50 ? `[SPECIAL READY] ${s2}%` : `${s2}%`;
+    hud.p2SuperWrap.classList.toggle('super-ready-glow', s2 >= 50);
 
-    const c1Box = document.getElementById('p1-combo-box');
+    const c1Box = hud.p1ComboBox;
     if (this.p1.comboCount >= 2) {
       c1Box.style.opacity = '1';
-      document.getElementById('p1-combo-count').textContent = this.p1.comboCount;
-      document.getElementById('p1-combo-dmg').textContent = `${this.p1.comboDamage} DAMAGE · ${this.p1.activeAttack?.name || 'COMBO'}`;
+      hud.p1ComboCount.textContent = this.p1.comboCount;
+      hud.p1ComboDmg.textContent = `${this.p1.comboDamage} DAMAGE · ${this.p1.activeAttack?.name || 'COMBO'}`;
     } else {
       c1Box.style.opacity = '0';
     }
 
-    const c2Box = document.getElementById('p2-combo-box');
+    const c2Box = hud.p2ComboBox;
     if (this.p2.comboCount >= 2) {
       c2Box.style.opacity = '1';
-      document.getElementById('p2-combo-count').textContent = this.p2.comboCount;
-      document.getElementById('p2-combo-dmg').textContent = `${this.p2.comboDamage} DAMAGE · ${this.p2.activeAttack?.name || 'COMBO'}`;
+      hud.p2ComboCount.textContent = this.p2.comboCount;
+      hud.p2ComboDmg.textContent = `${this.p2.comboDamage} DAMAGE · ${this.p2.activeAttack?.name || 'COMBO'}`;
     } else {
       c2Box.style.opacity = '0';
     }
@@ -3432,6 +3463,7 @@ class EternalFightGame {
   animate() {
     requestAnimationFrame(this.animate);
     const rawDt = Math.min(this.clock.getDelta(), 0.05);
+    if (document.hidden) return;
     const elapsed = this.clock.getElapsedTime();
     if (this.ultiSystem && this.ultiSystem.update(rawDt, elapsed)) return;
     this.cinematicTimer = Math.max(0, this.cinematicTimer - rawDt);
@@ -3454,7 +3486,7 @@ class EternalFightGame {
       }
     }
 
-    this.dojo.update(elapsed);
+    if (this.gamePhase !== 'paused') this.dojo.update(elapsed);
 
     if (this.hitstopTimer > 0) {
       this.hitstopTimer -= rawDt;
@@ -3515,15 +3547,32 @@ class EternalFightGame {
 
       this.processAttackCollisions(this.p1, this.p2);
       this.processAttackCollisions(this.p2, this.p1);
-      this.updateHUD();
+      this.hudUpdateAccumulator += dt;
+      if (this.hudUpdateAccumulator >= 1 / 12) {
+        this.hudUpdateAccumulator = 0;
+        this.updateHUD();
+      }
     } else if (this.gamePhase !== 'paused') {
       const neutral = { left: false, right: false, block: false };
       this.p1.update(dt, this.p2.x, neutral, this.arenaLimit, elapsed);
       this.p2.update(dt, this.p1.x, neutral, this.arenaLimit, elapsed);
     }
 
+    if (this.gamePhase === 'paused') {
+      this.pausedRenderAccumulator += rawDt;
+      if (this.pausedRenderAccumulator < 1 / 12) return;
+      this.pausedRenderAccumulator = 0;
+      this.renderer.render(this.scene, this.camera);
+      return;
+    }
+
     this.vfx.update(dt);
     this.updateCamera(rawDt, elapsed);
+    this.shadowRenderFrame++;
+    const shadowInterval = this.graphicsQuality === 'LOW' ? 4 : 2;
+    if (this.shadowRenderFrame % shadowInterval === 0) {
+      this.renderer.shadowMap.needsUpdate = true;
+    }
     this.renderer.render(this.scene, this.camera);
   }
 
@@ -3535,9 +3584,21 @@ class EternalFightGame {
     });
 
     window.addEventListener('resize', () => {
-      this.camera.aspect = window.innerWidth / window.innerHeight;
-      this.camera.updateProjectionMatrix();
-      this.renderer.setSize(window.innerWidth, window.innerHeight);
+      if (this.resizeFrame) cancelAnimationFrame(this.resizeFrame);
+      this.resizeFrame = requestAnimationFrame(() => {
+        this.camera.aspect = window.innerWidth / window.innerHeight;
+        this.camera.updateProjectionMatrix();
+        this.renderer.setSize(window.innerWidth, window.innerHeight);
+        this.resizeFrame = null;
+      });
+    });
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        this.keys = {};
+        this.touchInput = { left: false, right: false, up: false, down: false };
+      }
+      this.clock?.getDelta();
     });
 
     window.addEventListener('keydown', (e) => {
