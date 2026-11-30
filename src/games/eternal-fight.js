@@ -3587,6 +3587,7 @@ class EternalFightGame {
 }
 
 const game = new EternalFightGame();
+window.game = game;
 
 function showToast(msg) {
   const box = document.getElementById('toast-box');
