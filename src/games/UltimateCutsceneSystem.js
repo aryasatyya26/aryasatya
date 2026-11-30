@@ -285,12 +285,12 @@ export class UltimateCutsceneSystem {
   }
 
  async tryTrigger(attacker, defender) {
-    if (!this.canTrigger(attacker)) return false;
+  if (!this.canTrigger(attacker)) return false;
 
+  try {
     const cfg = ULTI_CUSTOM_CONFIG.characters[attacker.characterKey]
       || ULTI_CUSTOM_CONFIG.characters.default;
 
-    // Pastikan klip sudah siap SEBELUM mengunci state atau memotong energi
     let clip = this.clipCache.get(cfg.animUrl);
     if (!clip && cfg.animUrl) {
       try {
@@ -311,7 +311,6 @@ export class UltimateCutsceneSystem {
     this.attacker = attacker;
     this.defender = defender;
 
-    // Reset total kecepatan & input sentuh yang nyangkut di mobile
     attacker.state = 'attack';
     attacker.activeAttack = null;
     attacker.vx = 0;
@@ -364,7 +363,13 @@ export class UltimateCutsceneSystem {
     }
 
     return true;
+  } catch (err) {
+    console.error('[UltiSystem] Error saat memicu ulti:', err);
+    this.isActive = false;
+    this._toggleOverlay(false);
+    return false;
   }
+}
 
   update(rawDt, elapsed) {
     if (!this.isActive) return false;
