@@ -284,11 +284,21 @@ export class UltimateCutsceneSystem {
     return true;
   }
 
-  async tryTrigger(attacker, defender) {
+ async tryTrigger(attacker, defender) {
     if (!this.canTrigger(attacker)) return false;
 
     const cfg = ULTI_CUSTOM_CONFIG.characters[attacker.characterKey]
       || ULTI_CUSTOM_CONFIG.characters.default;
+
+    // Pastikan klip sudah siap SEBELUM mengunci state atau memotong energi
+    let clip = this.clipCache.get(cfg.animUrl);
+    if (!clip && cfg.animUrl) {
+      try {
+        clip = await this._loadAnimationClip(cfg.animUrl);
+      } catch {
+        clip = null;
+      }
+    }
 
     attacker.superMeter = Math.max(0, attacker.superMeter - ULTI_CUSTOM_CONFIG.requiredSuper);
     attacker.matchStats.specialsUsed += 1;
@@ -301,6 +311,7 @@ export class UltimateCutsceneSystem {
     this.attacker = attacker;
     this.defender = defender;
 
+    // Reset total kecepatan & input sentuh yang nyangkut di mobile
     attacker.state = 'attack';
     attacker.activeAttack = null;
     attacker.vx = 0;
@@ -330,7 +341,6 @@ export class UltimateCutsceneSystem {
     this.game.vfx.spawnSpecialAura(attacker);
     this._toggleOverlay(true, cfg.moveName, cfg.accentColor);
 
-    // Ambil mixer bawaan, atau buat mixer baru langsung pada root model jika karakter belum punya mixer
     const root = attacker.modelData?.modelRoot || attacker.modelWrapper || attacker.group;
     let mixer = attacker.modelData?.mixer;
     if (!mixer && root) {
@@ -339,20 +349,8 @@ export class UltimateCutsceneSystem {
     }
     this.activeMixer = mixer;
 
-    let clip = this.clipCache.get(cfg.animUrl);
-    if (!clip && cfg.animUrl) {
-      try {
-        clip = await this._loadAnimationClip(cfg.animUrl);
-      } catch (err) {
-        console.warn('[UltiSystem] Gagal memuat file animasi:', cfg.animUrl, err);
-        clip = null;
-      }
-    }
-
     if (mixer && clip) {
-      const { clip: retargetedClip, matchedTracks } = this._retargetClipToFighter(clip, attacker);
-      console.log('[UltiSystem] Memutar animasi:', cfg.animUrl, 'Cocok:', matchedTracks);
-
+      const { clip: retargetedClip } = this._retargetClipToFighter(clip, attacker);
       mixer.stopAllAction();
       this.activeAction = mixer.clipAction(retargetedClip);
       this.activeAction.reset();
@@ -362,7 +360,6 @@ export class UltimateCutsceneSystem {
       this.activeAction.clampWhenFinished = true;
       this.activeAction.play();
     } else {
-      console.warn('[UltiSystem] Mixer/Klip kosong -> mixer:', Boolean(mixer), 'clip:', Boolean(clip));
       attacker.playGLBState('special', true);
     }
 
@@ -372,12 +369,22 @@ export class UltimateCutsceneSystem {
   update(rawDt, elapsed) {
     if (!this.isActive) return false;
 
+    // PENTING UNTUK MOBILE: Batasi rawDt maksimal 0.05 detik agar lag HP tidak melompati adegan
+    const safeRawDt = Math.min(rawDt, 0.05);
     const cfg = this.activeConfig;
     const progress = THREE.MathUtils.clamp(this.timer / cfg.duration, 0, 1);
 
     const timeScale = this.timer < 0.8 ? cfg.slowMoIntro : 1.0;
-    const dt = rawDt * timeScale;
-    this.timer += rawDt;
+    const dt = safeRawDt * timeScale;
+    this.timer += safeRawDt;
+
+    // Kunci paksa posisi & state selama cutscene agar tombol touch mobile tidak menggeser karakter
+    this.attacker.state = 'attack';
+    this.attacker.vx = 0;
+    this.attacker.vy = 0;
+    this.defender.state = 'hitstun';
+    this.defender.vx = 0;
+    this.defender.vy = 0;
 
     if (this.activeMixer) {
       this.activeMixer.update(dt);
@@ -389,9 +396,9 @@ export class UltimateCutsceneSystem {
     }
 
     const atkYaw = this.attacker.facing === 1 ? Math.PI / 2 : -Math.PI / 2;
-    this.attacker.modelWrapper.rotation.y = atkYaw + this.attacker.userYawOffset;
+    this.attacker.modelWrapper.rotation.y = atkYaw + (this.attacker.userYawOffset || 0);
     const defYaw = this.defender.facing === 1 ? Math.PI / 2 : -Math.PI / 2;
-    this.defender.modelWrapper.rotation.y = defYaw + this.defender.userYawOffset;
+    this.defender.modelWrapper.rotation.y = defYaw + (this.defender.userYawOffset || 0);
 
     const multiHits = cfg.multiHitRatios || [];
     multiHits.forEach((ratio, idx) => {
@@ -428,7 +435,7 @@ export class UltimateCutsceneSystem {
       this._triggerClimaxImpact();
     }
 
-    this._updateCinematicCamera(rawDt, progress);
+    this._updateCinematicCamera(safeRawDt, progress);
 
     this.game.dojo.update(elapsed);
     this.game.vfx.update(dt);
@@ -442,38 +449,21 @@ export class UltimateCutsceneSystem {
     return true;
   }
 
-  _triggerClimaxImpact() {
-    const cfg = this.activeConfig;
-    const impactPos = new THREE.Vector3(this.defender.x, 1.3, 0.35);
-
-    this.game.sound.playHit(true);
-    this.game.vfx.spawnFireImpact(impactPos, cfg.fireColors, 1.85);
-    this.game.vfx.spawnBurningEffect(this.defender, cfg.fireColors);
-    this.game.vfx.spawnShockwave(impactPos, 0xfbbf24);
-    this.game.vfx.spawnHitSparks(impactPos, 0xf5d77f, 32);
-    this.game.cameraShake = 0.65;
-
-    const finalDamage = cfg.damage;
-    this.defender.hp = Math.max(0, this.defender.hp - finalDamage);
-    this.attacker.comboCount += 1;
-    this.attacker.comboDamage += finalDamage;
-    this.attacker.comboResetTimer = 2.0;
-    this.attacker.matchStats.totalDamage += finalDamage;
-    this.attacker.matchStats.totalComboHits += 1;
-    this.defender.playGLBState('hit', true);
-  }
-
   _updateCinematicCamera(dt, progress) {
     const cam = this.game.camera;
     const atk = this.attacker;
     const def = this.defender;
     const dir = atk.facing;
 
+    // Otomatis mundurkan kamera jika dibuka di layar HP yang sempit (aspect < 1.3)
+    const aspect = cam.aspect || (window.innerWidth / Math.max(1, window.innerHeight));
+    const mobileZoomFactor = aspect < 1.3 ? Math.min(1.65, 1.35 / Math.max(0.5, aspect)) : 1.0;
+
     const targetPos = new THREE.Vector3();
     const lookTarget = new THREE.Vector3();
 
     if (progress < 0.25) {
-      targetPos.set(atk.x + dir * 1.4, 1.65, 2.6);
+      targetPos.set(atk.x + dir * 1.4, 1.65, 2.6 * mobileZoomFactor);
       lookTarget.set(atk.x, 1.45, 0);
     } else if (progress < 0.72) {
       const orbitAngle = (progress - 0.25) * 1.4;
@@ -481,12 +471,12 @@ export class UltimateCutsceneSystem {
       targetPos.set(
         midX + Math.sin(orbitAngle) * 2.2 * dir,
         1.15,
-        3.6
+        3.6 * mobileZoomFactor
       );
       lookTarget.set(midX, 1.25, 0);
     } else {
       const midX = (atk.x + def.x) * 0.5;
-      targetPos.set(midX, 1.9, 5.4);
+      targetPos.set(midX, 1.9, 5.4 * mobileZoomFactor);
       lookTarget.set(def.x, 1.2, 0);
     }
 

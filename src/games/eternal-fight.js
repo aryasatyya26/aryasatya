@@ -3626,6 +3626,10 @@ document.querySelectorAll('[data-touch]').forEach((btn) => {
   const action = btn.getAttribute('data-touch');
   const press = (e) => {
     e.preventDefault();
+    if (game.ultiSystem?.isActive) {
+      Object.keys(game.touchInput).forEach((k) => { game.touchInput[k] = false; });
+      return;
+    }
     if (action in game.touchInput) {
       game.touchInput[action] = true;
     } else if (game.gamePhase === 'fighting') {
