@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { CHARACTER_CONFIG } from '../config/characters.config.js';
 import { AnimationController } from './AnimationController.js';
 import { CharacterLoader as ConfiguredCharacterLoader } from './CharacterLoader.js';
+import { UltimateCutsceneSystem, ULTI_CUSTOM_CONFIG } from './UltimateCutsceneSystem.js';
 
 // =========================================================================
 // 2. WEB AUDIO API PROCEDURAL SOUND SYNTHESIZER
@@ -2772,6 +2773,7 @@ class EternalFightGame {
     this.dojo = new GrandDojoArena(this.scene, maxAniso);
     this.vfx = new VFXSystem(this.scene);
     this.ai = new AIController();
+    this.ultiSystem = new UltimateCutsceneSystem(this);
 
     this.graphicsQuality = 'HIGH';
     this.arenaLimit = 8.0;
@@ -3031,6 +3033,10 @@ class EternalFightGame {
   }
 
   startSpecial(fighter, defender) {
+    if (ULTI_CUSTOM_CONFIG.triggerOnFullSpecial && this.ultiSystem.canTrigger(fighter)) {
+      this.ultiSystem.tryTrigger(fighter, defender);
+      return true;
+    }
     if (!fighter.startAttack('special')) {
       if (fighter.superMeter < 50) showToast('Need 50% Super Energy for Special!');
       return false;
@@ -3427,6 +3433,7 @@ class EternalFightGame {
     requestAnimationFrame(this.animate);
     const rawDt = Math.min(this.clock.getDelta(), 0.05);
     const elapsed = this.clock.getElapsedTime();
+    if (this.ultiSystem && this.ultiSystem.update(rawDt, elapsed)) return;
     this.cinematicTimer = Math.max(0, this.cinematicTimer - rawDt);
     if (this.cinematicTimer === 0) this.cinematicPair = null;
     this.slowMotionTimer = Math.max(0, this.slowMotionTimer - rawDt);
@@ -3555,6 +3562,8 @@ class EternalFightGame {
       } else if (e.code === 'KeyR') {
         const dir = this.keys['KeyA'] ? -1 : this.keys['KeyD'] ? 1 : this.p1.facing;
         if (this.p1.startDash(dir)) this.sound.playWhoosh(420);
+        } else if (e.code === ULTI_CUSTOM_CONFIG.triggerKey) {
+        this.ultiSystem.tryTrigger(this.p1, this.p2);
       }
 
       if (this.gameMode === '2p') {

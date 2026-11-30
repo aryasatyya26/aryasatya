@@ -4,7 +4,8 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { clone as cloneSkinnedModel } from "three/addons/utils/SkeletonUtils.js";
 import { ANIMATION_CONFIG } from "../config/animation.config.js";
 
-const normalizeClipName = (name) => name.toLowerCase().replace(/[^a-z0-9]/g, "");
+const normalizeClipName = (name) =>
+  name.toLowerCase().replace(/[^a-z0-9]/g, "");
 const poseBoneKeys = [
   "hips",
   "spine",
@@ -31,7 +32,9 @@ export class CharacterLoader {
     this.maxAnisotropy = maxAnisotropy;
     this.gltfLoader = new GLTFLoader();
     this.dracoLoader = new DRACOLoader();
-    this.dracoLoader.setDecoderPath("https://www.gstatic.com/draco/versioned/decoders/1.5.6/");
+    this.dracoLoader.setDecoderPath(
+      "https://www.gstatic.com/draco/versioned/decoders/1.5.6/",
+    );
     this.gltfLoader.setDRACOLoader(this.dracoLoader);
     this.modelCache = new Map();
   }
@@ -42,11 +45,16 @@ export class CharacterLoader {
 
   loadGLTF(url, onProgress) {
     if (!this.modelCache.has(url)) {
-      const request = this.gltfLoader.loadAsync(url, onProgress).catch((error) => {
-        this.modelCache.delete(url);
-        const detail = error instanceof Error ? error.message : String(error);
-        throw new Error(`Unable to load character model "${url}": ${detail}`, { cause: error });
-      });
+      const request = this.gltfLoader
+        .loadAsync(url, onProgress)
+        .catch((error) => {
+          this.modelCache.delete(url);
+          const detail = error instanceof Error ? error.message : String(error);
+          throw new Error(
+            `Unable to load character model "${url}": ${detail}`,
+            { cause: error },
+          );
+        });
       this.modelCache.set(url, request);
     } else {
       onProgress?.({ loaded: 1, total: 1, lengthComputable: true });
@@ -63,12 +71,15 @@ export class CharacterLoader {
     const originalBounds = new THREE.Box3().setFromObject(model);
     const originalSize = originalBounds.getSize(new THREE.Vector3());
     if (!Number.isFinite(originalSize.y) || originalSize.y <= 0) {
-      throw new Error(`Character model "${config.model}" has no measurable height.`);
+      throw new Error(
+        `Character model "${config.model}" has no measurable height.`,
+      );
     }
 
-    const targetHeight = Number.isFinite(config.height) && config.height > 0 ? config.height : 1.8;
-    model.scale.setScalar(targetHeight / originalSize.y);
-    model.updateMatrixWorld(true);
+    const baseHeight =
+      Number.isFinite(config.height) && config.height > 0 ? config.height : 1.8;
+    const s = (baseHeight * 1.2) / originalSize.y;
+    model.scale.set(s * 0.96, s * 1.12, s * 0.96);
 
     const normalizedBounds = new THREE.Box3().setFromObject(model);
     const center = normalizedBounds.getCenter(new THREE.Vector3());
@@ -76,11 +87,18 @@ export class CharacterLoader {
 
     const modelRoot = new THREE.Group();
     modelRoot.add(model);
-    const groundOffset = Number.isFinite(config.groundOffset) ? config.groundOffset : 0;
+    const groundOffset = Number.isFinite(config.groundOffset)
+      ? config.groundOffset
+      : 0;
     modelRoot.position.y = groundOffset;
 
     const humanoid = this.detectHumanoid(model);
-    this.applyConfiguredPoses(model, gltf.animations || [], humanoid, config.poses);
+    this.applyConfiguredPoses(
+      model,
+      gltf.animations || [],
+      humanoid,
+      config.poses,
+    );
     const stats = this.inspectAndEnhance(model);
     const animationData = this.createAnimationData(
       model,
@@ -109,33 +127,59 @@ export class CharacterLoader {
     if (typeof config.model !== "string" || !config.model.trim()) {
       throw new TypeError("Character configuration requires a model URL.");
     }
-    if (config.scale !== undefined && (!Number.isFinite(config.scale) || config.scale <= 0)) {
-      throw new RangeError(`Character "${config.name || config.model}" has an invalid scale.`);
+    if (
+      config.scale !== undefined &&
+      (!Number.isFinite(config.scale) || config.scale <= 0)
+    ) {
+      throw new RangeError(
+        `Character "${config.name || config.model}" has an invalid scale.`,
+      );
     }
-    if (config.height !== undefined && (!Number.isFinite(config.height) || config.height <= 0)) {
-      throw new RangeError(`Character "${config.name || config.model}" has an invalid height.`);
+    if (
+      config.height !== undefined &&
+      (!Number.isFinite(config.height) || config.height <= 0)
+    ) {
+      throw new RangeError(
+        `Character "${config.name || config.model}" has an invalid height.`,
+      );
     }
     if (config.poses !== undefined) {
-      if (!config.poses || typeof config.poses !== "object" || typeof config.poses.clip !== "string") {
-        throw new TypeError(`Character "${config.name || config.model}" has invalid pose configuration.`);
+      if (
+        !config.poses ||
+        typeof config.poses !== "object" ||
+        typeof config.poses.clip !== "string"
+      ) {
+        throw new TypeError(
+          `Character "${config.name || config.model}" has invalid pose configuration.`,
+        );
       }
       for (const poseName of ["guardTime", "jabTime", "crossTime"]) {
         const time = config.poses[poseName];
         if (time !== undefined && (!Number.isFinite(time) || time < 0)) {
-          throw new RangeError(`Character "${config.name || config.model}" has an invalid ${poseName}.`);
+          throw new RangeError(
+            `Character "${config.name || config.model}" has an invalid ${poseName}.`,
+          );
         }
       }
       if (
         config.poses.punchWindow !== undefined &&
-        (!Number.isFinite(config.poses.punchWindow) || config.poses.punchWindow < 0.2 || config.poses.punchWindow > 1)
+        (!Number.isFinite(config.poses.punchWindow) ||
+          config.poses.punchWindow < 0.2 ||
+          config.poses.punchWindow > 1)
       ) {
-        throw new RangeError(`Character "${config.name || config.model}" has an invalid punch window.`);
+        throw new RangeError(
+          `Character "${config.name || config.model}" has an invalid punch window.`,
+        );
       }
       if (
         config.poses.punchSpeed !== undefined &&
-        (!Number.isFinite(config.poses.punchSpeed) || config.poses.punchSpeed < 0.5 || config.poses.punchSpeed > 2)
+        (!Number.isFinite(config.poses.punchSpeed) ||
+          config.poses.punchSpeed < 0.5 ||
+          config.poses.punchSpeed > 2)
       ) {
-        throw new RangeError(`Character "${config.name || config.model}" has an invalid punch speed.`);
+        throw new RangeError(
+          `Character "${config.name || config.model}" has an invalid punch speed.`,
+        );
       }
       if (
         config.poses.punchAnimationDelay !== undefined &&
@@ -143,30 +187,38 @@ export class CharacterLoader {
           config.poses.punchAnimationDelay < 0 ||
           config.poses.punchAnimationDelay > 0.3)
       ) {
-        throw new RangeError(`Character "${config.name || config.model}" has an invalid punch animation delay.`);
+        throw new RangeError(
+          `Character "${config.name || config.model}" has an invalid punch animation delay.`,
+        );
       }
       if (config.poses.kickWindow !== undefined) {
         const kickWindow = config.poses.kickWindow;
         if (!kickWindow || typeof kickWindow !== "object") {
-          throw new TypeError(`Character "${config.name || config.model}" has invalid kick animation timing.`);
+          throw new TypeError(
+            `Character "${config.name || config.model}" has invalid kick animation timing.`,
+          );
         }
         const { start, end, speed = 1 } = kickWindow;
         if (
-          !Number.isFinite(start)
-          || !Number.isFinite(end)
-          || start < 0
-          || end <= start
-          || !Number.isFinite(speed)
-          || speed < 0.5
-          || speed > 3
+          !Number.isFinite(start) ||
+          !Number.isFinite(end) ||
+          start < 0 ||
+          end <= start ||
+          !Number.isFinite(speed) ||
+          speed < 0.5 ||
+          speed > 3
         ) {
-          throw new RangeError(`Character "${config.name || config.model}" has an invalid kick animation window.`);
+          throw new RangeError(
+            `Character "${config.name || config.model}" has an invalid kick animation window.`,
+          );
         }
       }
     }
     if (config.footwork !== undefined) {
       if (!config.footwork || typeof config.footwork !== "object") {
-        throw new TypeError(`Character "${config.name || config.model}" has invalid footwork configuration.`);
+        throw new TypeError(
+          `Character "${config.name || config.model}" has invalid footwork configuration.`,
+        );
       }
       for (const setting of [
         "cadence",
@@ -179,7 +231,9 @@ export class CharacterLoader {
       ]) {
         const value = config.footwork[setting];
         if (value !== undefined && (!Number.isFinite(value) || value < 0)) {
-          throw new RangeError(`Character "${config.name || config.model}" has invalid footwork ${setting}.`);
+          throw new RangeError(
+            `Character "${config.name || config.model}" has invalid footwork ${setting}.`,
+          );
         }
       }
       if (
@@ -189,7 +243,9 @@ export class CharacterLoader {
         config.footwork.stanceWidth > 0.5 ||
         config.footwork.hipSway > 0.3
       ) {
-        throw new RangeError(`Character "${config.name || config.model}" has out-of-range footwork settings.`);
+        throw new RangeError(
+          `Character "${config.name || config.model}" has out-of-range footwork settings.`,
+        );
       }
     }
   }
@@ -206,8 +262,19 @@ export class CharacterLoader {
     }
 
     if (Number.isFinite(poseConfig.guardTime)) {
-      humanoid.guardPose = this.sampleFullAnimationPose(model, humanoid, clip, poseConfig.guardTime);
-      const guardPose = this.sampleAnimationPose(model, humanoid, clip, poseConfig.guardTime, poseBoneKeys);
+      humanoid.guardPose = this.sampleFullAnimationPose(
+        model,
+        humanoid,
+        clip,
+        poseConfig.guardTime,
+      );
+      const guardPose = this.sampleAnimationPose(
+        model,
+        humanoid,
+        clip,
+        poseConfig.guardTime,
+        poseBoneKeys,
+      );
       humanoid.restPose = { ...humanoid.restPose, ...guardPose };
       for (const [key, pose] of Object.entries(guardPose)) {
         const bone = humanoid.bones[key];
@@ -216,10 +283,22 @@ export class CharacterLoader {
     }
 
     if (Number.isFinite(poseConfig.jabTime)) {
-      humanoid.jabPose = this.sampleAnimationPose(model, humanoid, clip, poseConfig.jabTime, poseBoneKeys);
+      humanoid.jabPose = this.sampleAnimationPose(
+        model,
+        humanoid,
+        clip,
+        poseConfig.jabTime,
+        poseBoneKeys,
+      );
     }
     if (Number.isFinite(poseConfig.crossTime)) {
-      humanoid.crossPose = this.sampleAnimationPose(model, humanoid, clip, poseConfig.crossTime, poseBoneKeys);
+      humanoid.crossPose = this.sampleAnimationPose(
+        model,
+        humanoid,
+        clip,
+        poseConfig.crossTime,
+        poseBoneKeys,
+      );
     }
   }
 
@@ -268,26 +347,94 @@ export class CharacterLoader {
       if (object.isBone) bones.push(object);
     });
 
-    const match = (patterns) => bones.find((bone) => patterns.some((pattern) => pattern.test(bone.name))) || null;
+    const match = (patterns) =>
+      bones.find((bone) =>
+        patterns.some((pattern) => pattern.test(bone.name)),
+      ) || null;
     const mapped = {
       hips: match([/hips/i, /pelvis/i, /root.*bone/i]),
       spine: match([/spine2/i, /spine1/i, /chest/i, /spine/i]),
       neck: match([/neck/i]),
       head: match([/head/i]),
-      leftShoulder: match([/left.*shoulder/i, /clavicle.*l/i, /l_clavicle/i, /shoulder.*l/i]),
-      leftUpperArm: match([/left.*upper.*arm/i, /upperarm.*l/i, /l_upperarm/i, /leftarm/i, /arm.*l/i]),
-      leftForeArm: match([/left.*forearm/i, /left.*lower.*arm/i, /forearm.*l/i, /lowerarm.*l/i, /l_forearm/i]),
-      rightShoulder: match([/right.*shoulder/i, /clavicle.*r/i, /r_clavicle/i, /shoulder.*r/i]),
-      rightUpperArm: match([/right.*upper.*arm/i, /upperarm.*r/i, /r_upperarm/i, /rightarm/i, /arm.*r/i]),
-      rightForeArm: match([/right.*forearm/i, /right.*lower.*arm/i, /forearm.*r/i, /lowerarm.*r/i, /r_forearm/i]),
-      leftUpLeg: match([/left.*upleg/i, /left.*thigh/i, /thigh.*l/i, /l_thigh/i, /upleg.*l/i]),
-      leftLeg: match([/left.*leg/i, /left.*calf/i, /left.*shin/i, /calf.*l/i, /shin.*l/i, /l_calf/i]),
+      leftShoulder: match([
+        /left.*shoulder/i,
+        /clavicle.*l/i,
+        /l_clavicle/i,
+        /shoulder.*l/i,
+      ]),
+      leftUpperArm: match([
+        /left.*upper.*arm/i,
+        /upperarm.*l/i,
+        /l_upperarm/i,
+        /leftarm/i,
+        /arm.*l/i,
+      ]),
+      leftForeArm: match([
+        /left.*forearm/i,
+        /left.*lower.*arm/i,
+        /forearm.*l/i,
+        /lowerarm.*l/i,
+        /l_forearm/i,
+      ]),
+      rightShoulder: match([
+        /right.*shoulder/i,
+        /clavicle.*r/i,
+        /r_clavicle/i,
+        /shoulder.*r/i,
+      ]),
+      rightUpperArm: match([
+        /right.*upper.*arm/i,
+        /upperarm.*r/i,
+        /r_upperarm/i,
+        /rightarm/i,
+        /arm.*r/i,
+      ]),
+      rightForeArm: match([
+        /right.*forearm/i,
+        /right.*lower.*arm/i,
+        /forearm.*r/i,
+        /lowerarm.*r/i,
+        /r_forearm/i,
+      ]),
+      leftUpLeg: match([
+        /left.*upleg/i,
+        /left.*thigh/i,
+        /thigh.*l/i,
+        /l_thigh/i,
+        /upleg.*l/i,
+      ]),
+      leftLeg: match([
+        /left.*leg/i,
+        /left.*calf/i,
+        /left.*shin/i,
+        /calf.*l/i,
+        /shin.*l/i,
+        /l_calf/i,
+      ]),
       leftFoot: match([/left.*foot/i, /foot.*l/i, /l_foot/i]),
       leftToe: match([/left.*toe.*base/i, /toe.*l/i, /l_toe/i, /left.*toe/i]),
-      rightUpLeg: match([/right.*upleg/i, /right.*thigh/i, /thigh.*r/i, /r_thigh/i, /upleg.*r/i]),
-      rightLeg: match([/right.*leg/i, /right.*calf/i, /right.*shin/i, /calf.*r/i, /shin.*r/i, /r_calf/i]),
+      rightUpLeg: match([
+        /right.*upleg/i,
+        /right.*thigh/i,
+        /thigh.*r/i,
+        /r_thigh/i,
+        /upleg.*r/i,
+      ]),
+      rightLeg: match([
+        /right.*leg/i,
+        /right.*calf/i,
+        /right.*shin/i,
+        /calf.*r/i,
+        /shin.*r/i,
+        /r_calf/i,
+      ]),
       rightFoot: match([/right.*foot/i, /foot.*r/i, /r_foot/i]),
-      rightToe: match([/right.*toe.*base/i, /toe.*r/i, /r_toe/i, /right.*toe/i]),
+      rightToe: match([
+        /right.*toe.*base/i,
+        /toe.*r/i,
+        /r_toe/i,
+        /right.*toe/i,
+      ]),
     };
     const restPose = Object.fromEntries(
       Object.entries(mapped)
@@ -298,7 +445,9 @@ export class CharacterLoader {
 
     return {
       isCompatibleHumanoid: Boolean(
-        mapped.hips && (mapped.leftUpperArm || mapped.rightUpperArm) && (mapped.leftUpLeg || mapped.rightUpLeg),
+        mapped.hips &&
+        (mapped.leftUpperArm || mapped.rightUpperArm) &&
+        (mapped.leftUpLeg || mapped.rightUpLeg),
       ),
       allBones: bones,
       mappedCount,
@@ -316,12 +465,15 @@ export class CharacterLoader {
       object.castShadow = true;
       object.receiveShadow = true;
       object.frustumCulled = false;
-      if (object.geometry?.index) stats.triangleCount += object.geometry.index.count / 3;
+      if (object.geometry?.index)
+        stats.triangleCount += object.geometry.index.count / 3;
       else if (object.geometry?.attributes.position) {
         stats.triangleCount += object.geometry.attributes.position.count / 3;
       }
 
-      const materials = Array.isArray(object.material) ? object.material : [object.material];
+      const materials = Array.isArray(object.material)
+        ? object.material
+        : [object.material];
       for (const material of materials) {
         if (!material) continue;
         if (material.map) {
@@ -329,7 +481,11 @@ export class CharacterLoader {
           material.map.anisotropy = this.maxAnisotropy;
           stats.textureCount += 1;
         }
-        for (const texture of [material.emissiveMap, material.normalMap, material.roughnessMap]) {
+        for (const texture of [
+          material.emissiveMap,
+          material.normalMap,
+          material.roughnessMap,
+        ]) {
           if (texture) {
             texture.anisotropy = this.maxAnisotropy;
             stats.textureCount += 1;
@@ -362,7 +518,9 @@ export class CharacterLoader {
       }
 
       const windowTrack = track.clone();
-      windowTrack.times = new track.times.constructor(sampleTimes.map((time) => time - start));
+      windowTrack.times = new track.times.constructor(
+        sampleTimes.map((time) => time - start),
+      );
       windowTrack.values = new track.values.constructor(values);
       return windowTrack;
     });
@@ -389,16 +547,26 @@ export class CharacterLoader {
         ...(ANIMATION_CONFIG.states[semanticState]?.aliases || []),
       ].map(normalizeClipName);
 
-      return clips.find((clip) => {
-        const name = normalizeClipName(clip.name);
-        return candidates.some((candidate) => candidate && name === candidate);
-      }) || clips.find((clip) => {
-        const name = normalizeClipName(clip.name);
-        return candidates.some((candidate) => candidate && name.includes(candidate));
-      }) || null;
+      return (
+        clips.find((clip) => {
+          const name = normalizeClipName(clip.name);
+          return candidates.some(
+            (candidate) => candidate && name === candidate,
+          );
+        }) ||
+        clips.find((clip) => {
+          const name = normalizeClipName(clip.name);
+          return candidates.some(
+            (candidate) => candidate && name.includes(candidate),
+          );
+        }) ||
+        null
+      );
     };
 
-    for (const [gameState, semanticStates] of Object.entries(ANIMATION_CONFIG.gameStates)) {
+    for (const [gameState, semanticStates] of Object.entries(
+      ANIMATION_CONFIG.gameStates,
+    )) {
       let matchedClip = null;
       for (const semanticState of semanticStates) {
         matchedClip = findSemanticClip(semanticState);
@@ -406,14 +574,20 @@ export class CharacterLoader {
       }
       if (!matchedClip) continue;
 
-      const kickWindow = gameState === "kick" ? poseConfig?.kickWindow : undefined;
+      const kickWindow =
+        gameState === "kick" ? poseConfig?.kickWindow : undefined;
       if (kickWindow && kickWindow.end > matchedClip.duration) {
         throw new RangeError(
           `Character "${model.name || "character"}" has a kick animation window outside clip "${matchedClip.name}".`,
         );
       }
       const actionClip = kickWindow
-        ? this.createAnimationWindow(matchedClip, `${matchedClip.name}-kick`, kickWindow.start, kickWindow.end)
+        ? this.createAnimationWindow(
+            matchedClip,
+            `${matchedClip.name}-kick`,
+            kickWindow.start,
+            kickWindow.end,
+          )
         : matchedClip;
       const action = mixer.clipAction(actionClip);
       if (ANIMATION_CONFIG.loopingStates.includes(gameState)) {
@@ -433,18 +607,28 @@ export class CharacterLoader {
     for (const moveId of moveIds) {
       if (actions[moveId]) continue;
       const configured = characterMapping[moveId];
-      const configuredNames = Array.isArray(configured) ? configured : configured ? [configured] : [];
+      const configuredNames = Array.isArray(configured)
+        ? configured
+        : configured
+          ? [configured]
+          : [];
       const candidates = [
         ...configuredNames,
         ...(ANIMATION_CONFIG.moves[moveId] || []),
       ].map(normalizeClipName);
-      const matchedClip = clips.find((clip) => {
-        const name = normalizeClipName(clip.name);
-        return candidates.some((candidate) => candidate && name === candidate);
-      }) || clips.find((clip) => {
-        const name = normalizeClipName(clip.name);
-        return candidates.some((candidate) => candidate && name.includes(candidate));
-      });
+      const matchedClip =
+        clips.find((clip) => {
+          const name = normalizeClipName(clip.name);
+          return candidates.some(
+            (candidate) => candidate && name === candidate,
+          );
+        }) ||
+        clips.find((clip) => {
+          const name = normalizeClipName(clip.name);
+          return candidates.some(
+            (candidate) => candidate && name.includes(candidate),
+          );
+        });
       if (!matchedClip) continue;
 
       const action = mixer.clipAction(matchedClip);
@@ -469,7 +653,12 @@ export class CharacterLoader {
         const start = Math.max(0, punchTime - punchWindow * 0.25);
         const end = Math.min(sourceClip.duration, start + punchWindow);
         if (end > start) {
-          actionClip = this.createAnimationWindow(sourceClip, `${sourceClip.name}-${hand}`, start, end);
+          actionClip = this.createAnimationWindow(
+            sourceClip,
+            `${sourceClip.name}-${hand}`,
+            start,
+            end,
+          );
         }
       }
 
