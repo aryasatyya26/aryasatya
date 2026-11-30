@@ -3648,6 +3648,8 @@ document.querySelectorAll('[data-touch]').forEach((btn) => {
   btn.addEventListener('mousedown', press);
   btn.addEventListener('mouseup', release);
   btn.addEventListener('mouseleave', release);
+  btn.addEventListener('pointerdown', press);
+  btn.addEventListener('pointerup', release);
 });
 
 document.getElementById('btn-pause-toggle').addEventListener('click', () => game.pauseGame());
