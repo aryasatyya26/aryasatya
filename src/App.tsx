@@ -1,6 +1,18 @@
-import { FormEvent, MouseEvent, memo, useCallback, useEffect, useRef, useState } from "react";
+import {
+  FormEvent,
+  MouseEvent,
+  memo,
+  startTransition,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { createPortal } from "react-dom";
 import Lenis from "lenis";
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 
 type Project = {
   title: string;
@@ -11,7 +23,7 @@ type Project = {
   role: string;
   live?: string;
   gameUrl?: string;
-  gameTheme?: "knowledge" | "serene" | "neon" | "shadow" | "cat" | "eternal";
+  gameTheme?: "knowledge" | "serene" | "neon" | "shadow" | "cat" | "eternal" | "flow";
 };
 
 const projects: Project[] = [
@@ -56,6 +68,16 @@ const projects: Project[] = [
     gameTheme: "eternal",
   },
   {
+    title: "Flow Elements",
+    label: "Elemental combat arena",
+    description:
+      "Master fire, water, earth, and air in a cinematic 4v4 fighting arena. Chain elemental abilities, train your combos, and adapt to each opponent.",
+    technologies: ["Three.js", "GLB", "Procedural VFX"],
+    role: "3D Elemental Fighting Game",
+    gameUrl: "/games/flow-element.html",
+    gameTheme: "flow",
+  },
+  {
     title: "My Little Cat",
     label: "Cozy cat life simulator",
     description:
@@ -70,7 +92,7 @@ const projects: Project[] = [
     label: "Brand experience",
     description:
       "A modern digital profile showcasing personal identity, professional capabilities, and an interactive web experience.",
-    image: "/portfolio/NewNws.png",
+    image: "/portfolio/NewNws.webp",
     technologies: ["React", "Motion", "Sanity"],
     role: "Web development",
     live: "https://aryasatyanaryama-id.vercel.app",
@@ -80,7 +102,7 @@ const projects: Project[] = [
     label: "Social media",
     description:
       "Creative visual storytelling through cinematic video editing, digital content production, and engaging multimedia experiences.",
-    image: "/portfolio/Soviet1.jpg",
+    image: "/portfolio/Soviet1.webp",
     technologies: ["Video editing", "Storytelling", "Social media"],
     role: "Content creation",
   },
@@ -89,7 +111,7 @@ const projects: Project[] = [
     label: "Data visualization",
     description:
       "An interactive data workspace that transforms complex spreadsheets into dynamic, real-time visual insights.",
-    image: "/portfolio/Excel1.jpg",
+    image: "/portfolio/Excel1.webp",
     technologies: ["TypeScript", "Canvas", "Node.js"],
     role: "Data analysis",
   },
@@ -161,6 +183,25 @@ const journey = [
 
 const navItems = ["home", "about", "skills", "projects", "journey", "contact"];
 const HOME_WELCOME_DURATION = 2400;
+const SCENE_TRANSITION_DURATION = 2600;
+const STORY_CAMERA_VIEWS = [
+  { azimuth: 0, distance: 3.7, height: 1.38, targetX: -0.18, targetY: 0.72, fov: 27 },
+  { azimuth: 34, distance: 4.35, height: 1.48, targetX: 0.18, targetY: 0.58, fov: 27 },
+  { azimuth: 78, distance: 4.55, height: 1.52, targetX: -0.08, targetY: 0.62, fov: 27 },
+  { azimuth: 8, distance: 3.55, height: 1.62, targetX: 0.22, targetY: 0.68, fov: 26 },
+  { azimuth: 145, distance: 4.75, height: 1.48, targetX: 0.08, targetY: 0.48, fov: 27 },
+  { azimuth: -28, distance: 4.15, height: 1.32, targetX: -0.12, targetY: 0.58, fov: 27 },
+] as const;
+const SECTION_ANIMATION_SPEEDS = [0.72, 0.38, 0.48, 0.82, 0.42, 0.34];
+const SECTION_CHARACTER_YAWS = [
+  0,
+  THREE.MathUtils.degToRad(24),
+  THREE.MathUtils.degToRad(-16),
+  THREE.MathUtils.degToRad(12),
+  THREE.MathUtils.degToRad(-28),
+  THREE.MathUtils.degToRad(8),
+];
+const SECTION_CHARACTER_X = [-0.05, 0.42, -0.28, 0.58, -0.36, -0.18];
 
 function Icon({
   name,
@@ -176,8 +217,7 @@ function Icon({
     | "close"
     | "back"
     | "copy"
-    | "menu"
-    | "smile";
+    | "menu";
   size?: number;
 }) {
   const paths: Record<string, React.ReactNode> = {
@@ -238,13 +278,6 @@ function Icon({
         <path d="M4 16h16" />
       </>
     ),
-    smile: (
-      <>
-        <circle cx="12" cy="12" r="9" />
-        <path d="M8 14s1.5 2 4 2 4-2 4-2" />
-        <path d="M9 9h.01M15 9h.01" />
-      </>
-    ),
   };
   return (
     <svg
@@ -273,124 +306,227 @@ function Bird({ className = "" }: { className?: string }) {
   );
 }
 
-function BrandFlames({ className = "" }: { className?: string }) {
-  return (
-    <span className={`brand-fire ${className}`} aria-hidden="true">
-      {Array.from({ length: 11 }, (_, index) => (
-        <i key={index} />
-      ))}
-    </span>
-  );
+function FireBackgroundCanvas() {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    const context = canvas?.getContext("2d", { alpha: true });
+    if (!canvas || !context) return;
+
+    type Flame = {
+      x: number;
+      width: number;
+      height: number;
+      angle: number;
+      speed: number;
+      sway: number;
+    };
+
+    type Spark = {
+      x: number;
+      y: number;
+      speed: number;
+      drift: number;
+      length: number;
+      radius: number;
+      phase: number;
+      ceiling: number;
+    };
+
+    let width = 0;
+    let height = 0;
+    let pixelRatio = 1;
+    let frame = 0;
+    let previousTime = performance.now();
+    const frameInterval = 1000 / 30;
+    const deviceMemory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
+    const isLowPowerDevice =
+      navigator.hardwareConcurrency <= 4 ||
+      (typeof deviceMemory === "number" && deviceMemory <= 4);
+    let flames: Flame[] = [];
+    let sparks: Spark[] = [];
+
+    const createFlame = (index: number, count: number): Flame => ({
+      x: ((index + Math.random()) / count) * width,
+      width: width * (0.1 + Math.random() * 0.06),
+      height:
+        height *
+        (Math.random() > 0.76
+          ? 0.24 + Math.random() * 0.1
+          : 0.1 + Math.random() * 0.14),
+      angle: Math.random() * Math.PI * 2,
+      speed: 0.002 + Math.random() * 0.003,
+      sway: 0.24 + Math.random() * 0.3,
+    });
+
+    const createSpark = (): Spark => ({
+      x: Math.random() * width,
+      y: height * (0.66 + Math.random() * 0.36),
+      speed: 36 + Math.random() * 115,
+      drift: 7 + Math.random() * 26,
+      length: 2 + Math.random() * 7,
+      radius: 0.6 + Math.random() * 1.25,
+      phase: Math.random() * Math.PI * 2,
+      ceiling: height * (0.18 + Math.random() * 0.2),
+    });
+
+    const resize = () => {
+      width = window.innerWidth;
+      height = window.innerHeight;
+      pixelRatio = Math.min(window.devicePixelRatio || 1, isLowPowerDevice ? 0.55 : 0.68);
+      canvas.width = Math.round(width * pixelRatio);
+      canvas.height = Math.round(height * pixelRatio);
+      context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+      const flameCount = Math.max(
+        7,
+        Math.min(isLowPowerDevice ? 12 : 18, Math.round(width / 88)),
+      );
+      const sparkCount = Math.max(
+        14,
+        Math.min(isLowPowerDevice ? 24 : 38, Math.round((width * height) / 44000)),
+      );
+      flames = Array.from({ length: flameCount }, (_, index) =>
+        createFlame(index, flameCount),
+      );
+      sparks = Array.from({ length: sparkCount }, createSpark);
+    };
+
+    const draw = (now: number) => {
+      if (document.hidden) return;
+      frame = window.requestAnimationFrame(draw);
+      if (now - previousTime < frameInterval) return;
+      const delta = Math.min((now - previousTime) / 1000, 0.04);
+      previousTime = now;
+      context.clearRect(0, 0, width, height);
+
+      const baseY = height * 0.99;
+      const baseGlow = context.createLinearGradient(0, height * 0.55, 0, height);
+      baseGlow.addColorStop(0, "rgba(255, 61, 8, 0)");
+      baseGlow.addColorStop(0.52, "rgba(195, 43, 4, 0.26)");
+      baseGlow.addColorStop(1, "rgba(255, 102, 11, 0.46)");
+      context.fillStyle = baseGlow;
+      context.fillRect(0, height * 0.55, width, height * 0.45);
+
+      context.save();
+      context.globalAlpha = 0.88;
+      context.globalCompositeOperation = "lighter";
+      context.filter = isLowPowerDevice ? "blur(5px)" : "blur(6px)";
+      for (const flame of flames) {
+        const flicker =
+          0.77 +
+          Math.sin(now * flame.speed + flame.angle) * 0.17 +
+          Math.sin(now * flame.speed * 1.7 + flame.angle * 1.6) * 0.08;
+        const flameHeight = flame.height * flicker;
+        const flameWidth = flame.width * (0.86 + flicker * 0.2);
+        const sway = Math.sin(now * flame.speed * 1.35 + flame.angle) * flame.width * flame.sway;
+        const bend = Math.sin(now * flame.speed * 0.8 + flame.angle) * flameWidth * 0.22;
+        const tipX = flame.x + sway;
+        const tipY = baseY - flameHeight;
+        const halfWidth = flameWidth / 2;
+
+        context.beginPath();
+        context.moveTo(flame.x - halfWidth, baseY);
+        context.bezierCurveTo(
+          flame.x - halfWidth * 0.82,
+          baseY - flameHeight * 0.24,
+          tipX - halfWidth * 0.54 + bend,
+          tipY + flameHeight * 0.3,
+          tipX - halfWidth * 0.2,
+          tipY + flameHeight * 0.07,
+        );
+        context.bezierCurveTo(
+          tipX - halfWidth * 0.04,
+          tipY - flameHeight * 0.02,
+          tipX + halfWidth * 0.1,
+          tipY - flameHeight * 0.01,
+          tipX + halfWidth * 0.2,
+          tipY + flameHeight * 0.05,
+        );
+        context.bezierCurveTo(
+          tipX + halfWidth * 0.52 - bend,
+          tipY + flameHeight * 0.28,
+          flame.x + halfWidth * 0.82,
+          baseY - flameHeight * 0.22,
+          flame.x + halfWidth,
+          baseY,
+        );
+        context.closePath();
+
+        const flameGradient = context.createLinearGradient(0, baseY, 0, tipY);
+        flameGradient.addColorStop(0, "rgba(255, 237, 154, 0.96)");
+        flameGradient.addColorStop(0.16, "rgba(255, 170, 42, 0.94)");
+        flameGradient.addColorStop(0.54, "rgba(255, 76, 11, 0.78)");
+        flameGradient.addColorStop(0.88, "rgba(199, 31, 2, 0.3)");
+        flameGradient.addColorStop(1, "rgba(128, 16, 0, 0)");
+        context.fillStyle = flameGradient;
+        context.fill();
+      }
+      context.restore();
+
+      context.beginPath();
+      for (const spark of sparks) {
+        spark.y -= spark.speed * delta;
+        spark.x +=
+          Math.sin(now * 0.001 + spark.phase) * spark.drift * delta;
+        if (spark.y < spark.ceiling) {
+          spark.x = Math.random() * width;
+          spark.y = height * (0.9 + Math.random() * 0.15);
+          spark.ceiling = height * (0.18 + Math.random() * 0.2);
+        }
+        context.moveTo(spark.x, spark.y);
+        context.lineTo(
+          spark.x - Math.sin(spark.phase) * spark.length * 0.4,
+          spark.y + spark.length,
+        );
+      }
+      context.strokeStyle = "rgba(255, 142, 49, 0.76)";
+      context.lineWidth = 1.15;
+      context.lineCap = "round";
+      context.stroke();
+
+      context.beginPath();
+      sparks.forEach((spark) => {
+        context.moveTo(spark.x + spark.radius, spark.y);
+        context.arc(spark.x, spark.y, spark.radius, 0, Math.PI * 2);
+      });
+      context.fillStyle = "rgba(255, 194, 91, 0.88)";
+      context.fill();
+    };
+
+    const syncVisibility = () => {
+      window.cancelAnimationFrame(frame);
+      frame = 0;
+      if (!document.hidden) {
+        previousTime = performance.now();
+        frame = window.requestAnimationFrame(draw);
+      }
+    };
+
+    resize();
+    window.addEventListener("resize", resize, { passive: true });
+    document.addEventListener("visibilitychange", syncVisibility);
+    syncVisibility();
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.removeEventListener("resize", resize);
+      document.removeEventListener("visibilitychange", syncVisibility);
+    };
+  }, []);
+
+  return <canvas ref={canvasRef} className="fire-background-canvas" />;
 }
 
-function AtmosphericWorld({ entered }: { entered: boolean }) {
-  const stars = Array.from({ length: 28 }, (_, i) => ({
-    left: `${(i * 37) % 100}%`,
-    top: `${(i * 53) % 72}%`,
-    delay: `${(i % 9) * -0.7}s`,
-  }));
-  return (
-    <div className={`world ${entered ? "world-entered" : ""}`} aria-hidden="true">
-      <div className="sky" />
-      <div className="moon">
-        <span />
-      </div>
-      <div className="stars">
-        {stars.map((star, i) => (
-          <i key={i} style={star} />
-        ))}
-      </div>
-      <div className="cloud cloud-a" />
-      <div className="cloud cloud-b" />
-      <div className="light-ray ray-a" />
-      <div className="forest" />
-      <div className="fog fog-a" />
-      <div className="fog fog-b" />
-      <div className="forest-glow" />
-      <div className="glow-rise">
-        {Array.from({ length: 8 }, (_, i) => (
-          <i
-            key={i}
-            style={{
-              left: `${7 + i * 12}%`,
-              height: `${22 + (i % 3) * 9}vh`,
-              animationDelay: `${-i * 2.1}s`,
-              animationDuration: `${14 + (i % 4) * 2}s`,
-            }}
-          />
-        ))}
-      </div>
-      <div className="dust">
-        {Array.from({ length: 18 }, (_, i) => (
-          <i key={i} style={{ "--i": i } as React.CSSProperties} />
-        ))}
-      </div>
-      <div className="environment-birds">
-        {Array.from({ length: 6 }, (_, i) => (
-          <div className="environment-bird" key={i}>
-            <Bird />
-          </div>
-        ))}
-      </div>
-      <div className="foreground" />
-    </div>
-  );
-}
-
-function AtmosphericBackgroundView({ entered }: { entered: boolean }) {
+function FireBackgroundView({ enabled }: { enabled: boolean }) {
   return createPortal(
     <div className="background-scene" aria-hidden="true">
-      <AtmosphericWorld entered={entered} />
-      <div className="mobile-clouds">
-        <div className="cloud cloud-a" />
-        <div className="cloud cloud-b" />
-        <div className="fog fog-a" />
-        <div className="fog fog-b" />
-      </div>
-      <div className="horizon-clouds">
-        <svg
-          className="horizon-cloud horizon-cloud-a"
-          viewBox="0 0 720 240"
-          focusable="false"
-        >
-          <defs>
-            <linearGradient id="cloud-gradient-a" x1="0" x2="0" y1="0" y2="1">
-              <stop offset="0%" stopColor="#b9c9d0" stopOpacity=".25" />
-              <stop offset="42%" stopColor="#7893a0" stopOpacity=".19" />
-              <stop offset="76%" stopColor="#537a83" stopOpacity=".1" />
-              <stop offset="100%" stopColor="#537a83" stopOpacity="0" />
-            </linearGradient>
-          </defs>
-          <path
-            fill="url(#cloud-gradient-a)"
-            d="M82 184c-34 0-58-22-58-51 0-29 24-53 55-53 4-36 35-64 74-64 40 0 69 29 73 67 15-27 43-44 76-44 45 0 79 34 81 78 18-36 53-59 93-59 53 0 96 43 96 96 38-5 72 20 72 48 0 24-22 38-53 38H87c-36 0-58-18-57-39 1-15 20-25 52-17Z"
-          />
-        </svg>
-        <svg
-          className="horizon-cloud horizon-cloud-b"
-          viewBox="0 0 720 240"
-          focusable="false"
-        >
-          <defs>
-            <linearGradient id="cloud-gradient-b" x1="0" x2="0" y1="0" y2="1">
-              <stop offset="0%" stopColor="#d0c0a3" stopOpacity=".2" />
-              <stop offset="40%" stopColor="#8c9da0" stopOpacity=".16" />
-              <stop offset="78%" stopColor="#527b7d" stopOpacity=".09" />
-              <stop offset="100%" stopColor="#527b7d" stopOpacity="0" />
-            </linearGradient>
-          </defs>
-          <path
-            fill="url(#cloud-gradient-b)"
-            d="M98 183c-39 0-66-25-66-57 0-29 24-52 57-55 10-39 44-66 83-66 38 0 68 25 76 61 19-24 47-38 78-38 43 0 76 28 83 67 18-28 47-44 82-44 48 0 87 36 90 83 35-9 68 12 68 41 0 29-25 43-58 43H99c-40 0-65-17-65-39 0-17 26-30 64-26Z"
-          />
-        </svg>
-      </div>
+      {enabled && <FireBackgroundCanvas />}
     </div>,
     document.body,
   );
 }
 
-const AtmosphericBackground = memo(AtmosphericBackgroundView);
+const FireBackground = memo(FireBackgroundView);
 
 const BirdCursor = memo(function BirdCursor() {
   const birdRef = useRef<HTMLDivElement>(null);
@@ -534,125 +670,997 @@ const BirdCursor = memo(function BirdCursor() {
   );
 });
 
-function Intro({
+function disposeThreeObject(root: THREE.Object3D) {
+  root.traverse((object) => {
+    if (!(object instanceof THREE.Mesh)) return;
+    object.geometry.dispose();
+    const materials = Array.isArray(object.material) ? object.material : [object.material];
+    materials.forEach((material) => {
+      Object.values(material).forEach((value) => {
+        if (value instanceof THREE.Texture) value.dispose();
+      });
+      material.dispose();
+    });
+  });
+}
+
+function prepareEntranceTextures(root: THREE.Object3D, maxDimension = 1024) {
+  const processed = new Set<THREE.Texture>();
+  const resizedImages = new Map<CanvasImageSource, HTMLCanvasElement>();
+
+  root.traverse((object) => {
+    if (!(object instanceof THREE.Mesh)) return;
+    const materials = Array.isArray(object.material) ? object.material : [object.material];
+    materials.forEach((material) => {
+      Object.values(material).forEach((value) => {
+        if (!(value instanceof THREE.Texture) || processed.has(value)) return;
+        processed.add(value);
+
+        const image = value.image as
+          | (CanvasImageSource & { width?: number; height?: number; close?: () => void })
+          | null;
+        if (!image?.width || !image.height || Math.max(image.width, image.height) <= maxDimension) {
+          return;
+        }
+
+        const resizedImage = resizedImages.get(image);
+        if (resizedImage) {
+          value.image = resizedImage;
+          value.needsUpdate = true;
+          return;
+        }
+
+        const scale = maxDimension / Math.max(image.width, image.height);
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.round(image.width * scale);
+        canvas.height = Math.round(image.height * scale);
+        const context = canvas.getContext("2d");
+        if (!context) throw new Error("Unable to create a texture canvas for the entrance model.");
+        context.drawImage(image, 0, 0, canvas.width, canvas.height);
+        value.image = canvas;
+        value.needsUpdate = true;
+        resizedImages.set(image, canvas);
+        image.close?.();
+      });
+    });
+  });
+}
+
+function PersistentCharacterWorld({
+  entered,
+  introVisible,
+  entryTransition,
+  returnTransition,
+  section,
+  sectionIndex,
+  activeSectionRef,
   onEnter,
-  onSkip,
+  suspended,
 }: {
+  entered: boolean;
+  introVisible: boolean;
+  entryTransition: boolean;
+  returnTransition: boolean;
+  section: string;
+  sectionIndex: number;
+  activeSectionRef: { current: string };
   onEnter: () => void;
-  onSkip: () => void;
+  suspended: boolean;
 }) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const loadStateRef = useRef<"loading" | "ready" | "error">("loading");
+  const sectionStateRef = useRef({
+    entered,
+    introVisible,
+    sectionIndex,
+    returnTransition,
+    suspended,
+  });
+  const onEnterRef = useRef(onEnter);
+  const beginEntryRef = useRef<() => void>(() => {});
+  const entryStartProgressRef = useRef(0);
+  const [loadState, setLoadState] = useState<"loading" | "ready" | "error">("loading");
+  const [loadProgress, setLoadProgress] = useState<number | null>(null);
+  const [approachProgress, setApproachProgress] = useState(0);
+  const [isEntering, setIsEntering] = useState(false);
+  const [retryCount, setRetryCount] = useState(0);
+  const isEnteringRef = useRef(false);
+  loadStateRef.current = loadState;
+  sectionStateRef.current = {
+    entered,
+    introVisible,
+    sectionIndex,
+    returnTransition,
+    suspended,
+  };
+  onEnterRef.current = onEnter;
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+
+    let active = true;
+    let frame = 0;
+    let renderer: THREE.WebGLRenderer;
+    let model: THREE.Group | null = null;
+    let mixer: THREE.AnimationMixer | null = null;
+    let action: THREE.AnimationAction | null = null;
+    let idleSpine: THREE.Object3D | null = null;
+    let idleHead: THREE.Object3D | null = null;
+    let idleHeadBaseY = 0;
+    let idleHeadBaseZ = 0;
+    let clipDuration = 0;
+    let modelBaseY = 0;
+    let initialDistance = 9;
+    let cameraInitialized = false;
+    let entryStartedAt: number | null = null;
+    let returnStartedAt: number | null = null;
+    let wasReturning = false;
+    let oneShotEndsAt = 0;
+    let lastProgressUpdate = 0;
+    let animationWeight = 0;
+    let previousFrameTime = performance.now();
+    const renderFrameInterval = 1000 / 30;
+    let qualitySampleStartedAt = previousFrameTime;
+    let qualityFrameCount = 0;
+    let qualityFrameDuration = 0;
+    let previousSectionIndex = sectionIndex;
+    let manualYaw = 0;
+    let dragging = false;
+    let pointerStart: {
+      id: number;
+      x: number;
+      y: number;
+      lastX: number;
+      moved: boolean;
+      type: string;
+    } | null = null;
+    const cameraTarget = new THREE.Vector3();
+    const entryStartPosition = new THREE.Vector3();
+    const entryStartTarget = new THREE.Vector3();
+    const returnStartPosition = new THREE.Vector3();
+    const returnStartTarget = new THREE.Vector3();
+    const entrancePosition = new THREE.Vector3();
+    const entranceTarget = new THREE.Vector3();
+    const desiredPosition = new THREE.Vector3();
+    const desiredTarget = new THREE.Vector3();
+    const pointer = new THREE.Vector2();
+    const raycaster = new THREE.Raycaster();
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 100);
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const deviceMemory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
+    const isLowPowerDevice =
+      navigator.hardwareConcurrency <= 4 ||
+      (typeof deviceMemory === "number" && deviceMemory <= 4);
+    const pixelRatioCap = isLowPowerDevice
+      ? 0.72
+      : window.innerWidth <= 680
+        ? 0.82
+        : 0.95;
+    const initialPixelRatio = Math.min(window.devicePixelRatio || 1, pixelRatioCap);
+    const minPixelRatio = Math.min(initialPixelRatio, 0.55);
+
+    const hemisphereLight = new THREE.HemisphereLight(0xc9d9e3, 0x1b1110, 1.8);
+    scene.add(hemisphereLight);
+    const keyLight = new THREE.DirectionalLight(0xffe6c1, 3.2);
+    keyLight.position.set(3.5, 4, 5);
+    scene.add(keyLight);
+    const rimLight = new THREE.DirectionalLight(0x779bb3, 2.5);
+    rimLight.position.set(-4, 2, -3);
+    scene.add(rimLight);
+    const stageRing = new THREE.Mesh(
+      new THREE.TorusGeometry(1.38, 0.008, 5, 96),
+      new THREE.MeshBasicMaterial({
+        color: 0xc49a56,
+        transparent: true,
+        opacity: 0.38,
+      }),
+    );
+    stageRing.rotation.x = Math.PI / 2;
+    stageRing.position.y = -1.58;
+    scene.add(stageRing);
+
+    try {
+      renderer = new THREE.WebGLRenderer({
+        canvas,
+        alpha: true,
+        antialias: false,
+        powerPreference: "low-power",
+      });
+      renderer.setPixelRatio(initialPixelRatio);
+      renderer.outputColorSpace = THREE.SRGBColorSpace;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.15;
+      renderer.setClearColor(0x000000, 0);
+    } catch (error) {
+      console.error("Unable to initialize the persistent 3D scene.", error);
+      setLoadState("error");
+      return () => {
+        active = false;
+        stageRing.geometry.dispose();
+        (stageRing.material as THREE.Material).dispose();
+      };
+    }
+
+    const resize = () => {
+      if (!active) return;
+      const width = Math.max(canvas.clientWidth, 1);
+      const height = Math.max(canvas.clientHeight, 1);
+      renderer.setSize(width, height, false);
+      camera.aspect = width / height;
+      camera.updateProjectionMatrix();
+      if (model) {
+        const bounds = new THREE.Box3().setFromObject(model, true);
+        const size = bounds.getSize(new THREE.Vector3());
+        const verticalDistance =
+          size.y / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
+        const horizontalDistance =
+          size.x / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect);
+        initialDistance = Math.max(verticalDistance, horizontalDistance) * 1.38;
+        if (!cameraInitialized) {
+          camera.position.set(0, 0, initialDistance);
+          cameraInitialized = true;
+        }
+        camera.lookAt(cameraTarget);
+      }
+    };
+
+    camera.position.set(0, 0, initialDistance);
+    resize();
+    const beginEntry = () => {
+      if (loadStateRef.current !== "ready" || isEnteringRef.current) return;
+      isEnteringRef.current = true;
+      entryStartedAt = performance.now();
+      returnStartedAt = null;
+      entryStartPosition.copy(camera.position);
+      entryStartTarget.copy(cameraTarget);
+      entryStartProgressRef.current = 0;
+      setIsEntering(true);
+      onEnterRef.current();
+    };
+    beginEntryRef.current = beginEntry;
+
+    const updatePointerPosition = (event: PointerEvent) => {
+      const bounds = canvas.getBoundingClientRect();
+      pointer.set(
+        ((event.clientX - bounds.left) / bounds.width) * 2 - 1,
+        -((event.clientY - bounds.top) / bounds.height) * 2 + 1,
+      );
+      raycaster.setFromCamera(pointer, camera);
+    };
+    const onPointerDown = (event: PointerEvent) => {
+      if (!model || event.button !== 0 || pointerStart) return;
+      if (
+        event.target instanceof Element &&
+        event.target.closest(
+          "button, a, input, textarea, select, .site-header, .music-player, .project-modal, .game-overlay",
+        )
+      ) {
+        return;
+      }
+      updatePointerPosition(event);
+      if (raycaster.intersectObject(model, true).length === 0) return;
+      pointerStart = {
+        id: event.pointerId,
+        x: event.clientX,
+        y: event.clientY,
+        lastX: event.clientX,
+        moved: false,
+        type: event.pointerType,
+      };
+      canvas.style.cursor = "grabbing";
+    };
+    const onPointerMove = (event: PointerEvent) => {
+      if (!pointerStart || event.pointerId !== pointerStart.id || !model) return;
+      const deltaX = event.clientX - pointerStart.lastX;
+      const totalX = event.clientX - pointerStart.x;
+      const totalY = event.clientY - pointerStart.y;
+      if (
+        pointerStart.type === "touch" &&
+        !dragging &&
+        Math.abs(totalY) > Math.abs(totalX) * 1.15
+      ) {
+        pointerStart = null;
+        return;
+      }
+      if (Math.abs(totalX) + Math.abs(totalY) > 6) {
+        pointerStart.moved = true;
+        dragging = true;
+      }
+      if (dragging) {
+        if (event.cancelable) event.preventDefault();
+        manualYaw += deltaX * 0.008;
+        model.rotation.y = manualYaw;
+      }
+      pointerStart.lastX = event.clientX;
+    };
+    const onPointerUp = (event: PointerEvent) => {
+      if (!pointerStart || event.pointerId !== pointerStart.id) return;
+      if (!pointerStart.moved && model) {
+        const state = sectionStateRef.current;
+        if (state.entered && state.sectionIndex === 0 && action && clipDuration > 0) {
+          oneShotEndsAt = performance.now() + Math.min(clipDuration, 1.05) * 1000;
+          action.reset();
+          action.setLoop(THREE.LoopOnce, 1);
+          action.clampWhenFinished = true;
+          action.play();
+        } else if (state.entered && state.sectionIndex > 0) {
+          manualYaw += 0.14;
+        }
+      }
+      pointerStart = null;
+      dragging = false;
+      canvas.style.cursor = "grab";
+    };
+    const onPointerCancel = () => {
+      pointerStart = null;
+      dragging = false;
+      canvas.style.cursor = "grab";
+    };
+    window.addEventListener("pointerdown", onPointerDown);
+    window.addEventListener("pointermove", onPointerMove, { passive: false });
+    window.addEventListener("pointerup", onPointerUp);
+    window.addEventListener("pointercancel", onPointerCancel);
+
+    const loader = new GLTFLoader();
+    loader.setMeshoptDecoder(MeshoptDecoder);
+    loader.load(
+      "/boxerOf.glb",
+      (gltf) => {
+        if (!active) {
+          disposeThreeObject(gltf.scene);
+          return;
+        }
+
+        try {
+          prepareEntranceTextures(gltf.scene, isLowPowerDevice ? 768 : 1024);
+        } catch (error) {
+          console.error("Unable to prepare textures for public/boxerOf.glb.", error);
+          disposeThreeObject(gltf.scene);
+          setLoadState("error");
+          return;
+        }
+        gltf.scene.traverse((object) => {
+          if (!(object instanceof THREE.Mesh)) return;
+          const materials = Array.isArray(object.material) ? object.material : [object.material];
+          materials.forEach((material) => {
+            if (
+              material instanceof THREE.MeshStandardMaterial &&
+              (material.name === "Mask.002" || material.name === "Helmet.001")
+            ) {
+              material.emissive = new THREE.Color(0xff9a32);
+              material.emissiveIntensity = 0.08;
+            }
+          });
+        });
+
+        model = new THREE.Group();
+        model.add(gltf.scene);
+        model.updateMatrixWorld(true);
+        const bounds = new THREE.Box3().setFromObject(model, true);
+        const size = bounds.getSize(new THREE.Vector3());
+        if (!Number.isFinite(size.y) || size.y <= 0) {
+          console.error("The portfolio character has invalid dimensions.");
+          disposeThreeObject(model);
+          setLoadState("error");
+          return;
+        }
+        model.scale.setScalar(3.45 / size.y);
+        model.updateMatrixWorld(true);
+        const scaledBounds = new THREE.Box3().setFromObject(model, true);
+        const scaledHeight = scaledBounds.getSize(new THREE.Vector3()).y;
+        if (!Number.isFinite(scaledHeight) || scaledHeight <= 0) {
+          console.error("The portfolio character has invalid scaled dimensions.");
+          disposeThreeObject(model);
+          model = null;
+          setLoadState("error");
+          return;
+        }
+        model.scale.multiplyScalar(3.45 / scaledHeight);
+        model.updateMatrixWorld(true);
+        const normalizedBounds = new THREE.Box3().setFromObject(model, true);
+        const normalizedCenter = normalizedBounds.getCenter(new THREE.Vector3());
+        model.position.sub(normalizedCenter);
+        modelBaseY = model.position.y;
+        scene.add(model);
+        stageRing.position.y = normalizedBounds.min.y - normalizedCenter.y + 0.02;
+        resize();
+
+        if (gltf.animations.length > 0) {
+          mixer = new THREE.AnimationMixer(gltf.scene);
+          const clip = gltf.animations[0];
+          clip.tracks = clip.tracks.filter(
+            (track) =>
+              !/^(?:mixamorig:(?:Left|Right)Hand(?:Thumb|Index|Middle|Ring|Pinky)|mixamorig:(?:Left|Right)(?:Toe|Foot|Leg|UpLeg))/.test(
+                track.name,
+              ),
+          );
+          clip.resetDuration();
+          clipDuration = clip.duration;
+          action = mixer.clipAction(clip);
+          action.setEffectiveWeight(0);
+        }
+        idleSpine = gltf.scene.getObjectByName("mixamorig:Spine2_04") ?? null;
+        idleHead = gltf.scene.getObjectByName("mixamorig:Head_06") ?? null;
+        if (idleHead) {
+          idleHeadBaseY = idleHead.rotation.y;
+          idleHeadBaseZ = idleHead.rotation.z;
+        }
+        setLoadProgress(100);
+        setLoadState("ready");
+      },
+      (event) => {
+        if (!active || !event.lengthComputable || event.total <= 0) return;
+        setLoadProgress(Math.min(99, Math.round((event.loaded / event.total) * 100)));
+      },
+      (error) => {
+        if (!active) return;
+        console.error("Unable to load public/boxerOf.glb.", error);
+        setLoadState("error");
+      },
+    );
+
+    const animate = (now: number) => {
+      if (!active) return;
+      frame = window.requestAnimationFrame(animate);
+      if (sectionStateRef.current.suspended) {
+        previousFrameTime = now;
+        return;
+      }
+      if (now - previousFrameTime < renderFrameInterval) return;
+      const frameDuration = now - previousFrameTime;
+      const delta = Math.min(frameDuration / 1000, 0.05);
+      previousFrameTime = now;
+      qualityFrameCount += 1;
+      qualityFrameDuration += frameDuration;
+      if (now - qualitySampleStartedAt >= 1600) {
+        const averageFrameDuration = qualityFrameDuration / qualityFrameCount;
+        const pixelRatio = renderer.getPixelRatio();
+        if (
+          averageFrameDuration > renderFrameInterval * 1.25 &&
+          pixelRatio > minPixelRatio
+        ) {
+          renderer.setPixelRatio(Math.max(minPixelRatio, pixelRatio - 0.1));
+          renderer.setSize(canvas.clientWidth, canvas.clientHeight, false);
+        }
+        qualitySampleStartedAt = now;
+        qualityFrameCount = 0;
+        qualityFrameDuration = 0;
+      }
+      const state = sectionStateRef.current;
+      if (state.returnTransition && !wasReturning) {
+        returnStartedAt = now;
+        entryStartedAt = null;
+        returnStartPosition.copy(camera.position);
+        returnStartTarget.copy(cameraTarget);
+      }
+      wasReturning = state.returnTransition;
+      if (!state.entered && state.introVisible && entryStartedAt !== null) {
+        entryStartedAt = null;
+        isEnteringRef.current = false;
+        entryStartProgressRef.current = 0;
+        setApproachProgress(0);
+        setIsEntering(false);
+      }
+      state.sectionIndex = Math.max(0, navItems.indexOf(activeSectionRef.current));
+      if (state.sectionIndex !== previousSectionIndex) {
+        if (state.sectionIndex > 0 && clipDuration > 0) {
+          oneShotEndsAt = now + Math.min(clipDuration, 1.05) * 1000;
+        }
+        previousSectionIndex = state.sectionIndex;
+      }
+      const view = STORY_CAMERA_VIEWS[Math.min(state.sectionIndex, STORY_CAMERA_VIEWS.length - 1)];
+      const mobileScale = window.innerWidth <= 680 ? 1.16 : 1;
+      const angle = THREE.MathUtils.degToRad(view.azimuth);
+      if (!state.entered && entryStartedAt === null) {
+        desiredTarget.set(0, 0, 0);
+        desiredPosition.set(0, 0, initialDistance);
+      } else {
+        desiredTarget.set(view.targetX, view.targetY, 0);
+        desiredPosition.set(
+          view.targetX + Math.sin(angle) * view.distance * mobileScale,
+          view.height,
+          Math.cos(angle) * view.distance * mobileScale,
+        );
+      }
+
+      if (returnStartedAt !== null) {
+        const duration = reducedMotion ? 700 : SCENE_TRANSITION_DURATION;
+        const progress = Math.min(1, (now - returnStartedAt) / duration);
+        const eased = 1 - Math.pow(1 - progress, 3);
+        entrancePosition.set(0, 0, initialDistance);
+        entranceTarget.set(0, 0, 0);
+        camera.position.lerpVectors(returnStartPosition, entrancePosition, eased);
+        cameraTarget.lerpVectors(returnStartTarget, entranceTarget, eased);
+        if (progress === 1) returnStartedAt = null;
+      } else if (entryStartedAt !== null) {
+        const duration = reducedMotion ? 700 : SCENE_TRANSITION_DURATION;
+        const progress = Math.min(1, (now - entryStartedAt) / duration);
+        const eased = 1 - Math.pow(1 - progress, 3);
+        camera.position.lerpVectors(entryStartPosition, desiredPosition, eased);
+        cameraTarget.lerpVectors(entryStartTarget, desiredTarget, eased);
+        if (now - lastProgressUpdate > 45 || progress === 1) {
+          lastProgressUpdate = now;
+          entryStartProgressRef.current = Math.round(progress * 100);
+          setApproachProgress(entryStartProgressRef.current);
+        }
+        if (progress === 1) {
+          entryStartedAt = null;
+          isEnteringRef.current = false;
+          setIsEntering(false);
+        }
+      } else {
+        const cameraEase = 1 - Math.exp(-delta * (reducedMotion ? 12 : 2.1));
+        camera.position.lerp(desiredPosition, cameraEase);
+        cameraTarget.lerp(desiredTarget, cameraEase);
+      }
+      camera.lookAt(cameraTarget);
+
+      if (model) {
+        const shouldAnimate =
+          (!state.entered && state.introVisible) ||
+          entryStartedAt !== null ||
+          oneShotEndsAt > now;
+        if (action && mixer) {
+          if (shouldAnimate && !action.isRunning()) {
+            action.reset();
+            action.enabled = true;
+            action.paused = false;
+            action.setLoop(
+              oneShotEndsAt > now && state.sectionIndex === 0 ? THREE.LoopOnce : THREE.LoopRepeat,
+              oneShotEndsAt > now && state.sectionIndex === 0 ? 1 : Infinity,
+            );
+            action.clampWhenFinished = oneShotEndsAt > now && state.sectionIndex === 0;
+            action.play();
+          }
+          if (shouldAnimate || action.isRunning() || animationWeight > 0.005) {
+            const targetWeight = shouldAnimate ? 1 : 0;
+            const weightEase = 1 - Math.exp(-delta * (shouldAnimate ? 2.6 : 1.9));
+            animationWeight += (targetWeight - animationWeight) * weightEase;
+            action.setEffectiveWeight(animationWeight);
+            if (!shouldAnimate && animationWeight < 0.005) {
+              action.stop();
+              animationWeight = 0;
+            } else {
+                action.setEffectiveTimeScale(
+                  SECTION_ANIMATION_SPEEDS[state.sectionIndex] ?? SECTION_ANIMATION_SPEEDS[0],
+                );
+              mixer.update(delta);
+            }
+          }
+        }
+
+        if (state.entered && !reducedMotion) {
+          const breath = Math.sin(now * 0.00145);
+          if (idleSpine) idleSpine.scale.y = 1 + breath * 0.006;
+          if (idleHead) {
+            idleHead.rotation.y = idleHeadBaseY + Math.sin(now * 0.00037) * 0.025;
+            idleHead.rotation.z = idleHeadBaseZ + Math.sin(now * 0.00029) * 0.012;
+          }
+        }
+
+        if (!dragging && manualYaw !== 0) {
+          manualYaw = reducedMotion ? 0 : manualYaw * Math.exp(-delta * 1.25);
+        }
+        const sectionYaw = SECTION_CHARACTER_YAWS[state.sectionIndex] ?? 0;
+        model.rotation.y = THREE.MathUtils.lerp(
+          model.rotation.y,
+          sectionYaw + manualYaw,
+          1 - Math.exp(-delta * (reducedMotion ? 12 : 2.4)),
+        );
+        const sectionPositionX = SECTION_CHARACTER_X[state.sectionIndex] ?? 0;
+        model.position.x = THREE.MathUtils.lerp(
+          model.position.x,
+          sectionPositionX,
+          1 - Math.exp(-delta * (reducedMotion ? 12 : 1.8)),
+        );
+        model.position.y =
+          modelBaseY +
+          (state.entered && !reducedMotion
+            ? Math.sin(now * (state.sectionIndex === 0 ? 0.001 : 0.00082)) *
+              (state.sectionIndex === 0 ? 0.012 : 0.008)
+            : 0);
+      }
+
+      renderer.render(scene, camera);
+    };
+    frame = window.requestAnimationFrame(animate);
+
+    const handleVisibilityChange = () => {
+      if (document.hidden) {
+        window.cancelAnimationFrame(frame);
+        frame = 0;
+        return;
+      }
+      previousFrameTime = performance.now();
+      if (!frame) frame = window.requestAnimationFrame(animate);
+    };
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+
+    const resizeObserver = new ResizeObserver(resize);
+    resizeObserver.observe(canvas);
+    window.addEventListener("resize", resize);
+
+    return () => {
+      active = false;
+      beginEntryRef.current = () => {};
+      window.cancelAnimationFrame(frame);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      resizeObserver.disconnect();
+      window.removeEventListener("resize", resize);
+      window.removeEventListener("pointerdown", onPointerDown);
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("pointerup", onPointerUp);
+      window.removeEventListener("pointercancel", onPointerCancel);
+      if (model) disposeThreeObject(model);
+      stageRing.geometry.dispose();
+      stageRing.material.dispose();
+      renderer.dispose();
+    };
+  }, [retryCount]);
+
+  const beginEntry = () => beginEntryRef.current();
+  const retryModel = () => {
+    setLoadState("loading");
+    setLoadProgress(null);
+    setApproachProgress(0);
+    setRetryCount((count) => count + 1);
+  };
+
   return (
-    <div className="intro" role="dialog" aria-label="Enter portfolio experience">
-      <div className="intro-orbit orbit-one" />
-      <div className="intro-orbit orbit-two" />
-      <div className="intro-birds" aria-hidden="true">
-        <div className="intro-bird intro-bird-one">
-          <Bird />
+    <div className="character-world" data-section={section}>
+      <canvas
+        ref={canvasRef}
+        className="character-world-canvas"
+        aria-label="Interactive 3D portfolio character"
+      />
+      {introVisible && (
+        <div
+          className={[
+            entryTransition ? "intro-leaving" : "",
+            returnTransition ? "intro-returning" : "",
+          ]
+            .filter(Boolean)
+            .join(" ")}
+        >
+          <IntroPanel
+            loadState={loadState}
+            loadProgress={loadProgress}
+            approachProgress={approachProgress}
+            isEntering={isEntering}
+            onEnter={beginEntry}
+            onRetry={retryModel}
+          />
         </div>
-        <div className="intro-bird intro-bird-two">
-          <Bird />
-        </div>
-      </div>
-      <p className="intro-kicker">A digital journey by</p>
-      <h1>
-        Aryasatya
-        <span>Naryama</span>
-      </h1>
-      <p className="intro-title">Data analyst · Web developer · Creative thinker</p>
-      <div className="intro-actions">
-        <button className="enter-button magnetic" onClick={onEnter}>
-          <BrandFlames className="entrance-fire" />
-          <span className="enter-label">Click to enter</span>
-          <i />
-        </button>
-        <button className="skip-button" onClick={onSkip}>
-          Welcome..
-        </button>
-      </div>
-      <p className="intro-caption">Enter the unknown</p>
+      )}
+      {!introVisible && entered && (
+        <p className="character-interaction-hint" aria-hidden="true">
+          Drag the character to rotate
+        </p>
+      )}
     </div>
   );
 }
 
-function EntryLoading({
-  welcoming,
-  transitioning,
-  onComplete,
+function IntroPanel({
+  loadState,
+  loadProgress,
+  approachProgress,
+  isEntering,
+  onEnter,
+  onRetry,
 }: {
-  welcoming: boolean;
-  transitioning: boolean;
-  onComplete: () => void;
+  loadState: "loading" | "ready" | "error";
+  loadProgress: number | null;
+  approachProgress: number;
+  isEntering: boolean;
+  onEnter: () => void;
+  onRetry: () => void;
 }) {
-  const [progress, setProgress] = useState(0);
-  const isComplete = progress === 100;
+  const canEnter = loadState === "ready" && !isEntering;
+
+  return (
+    <div className={`intro${isEntering ? " is-entering" : ""}`} role="dialog" aria-label="Portfolio entrance">
+      <div className="intro-copy">
+        <p className="intro-kicker">Personal portfolio · 2026</p>
+        <h1>
+          Aryasatya
+          <span>Naryama</span>
+        </h1>
+        <p className="intro-title">Data analyst · Web developer · Creative thinker</p>
+      </div>
+
+      <p className="intro-model-note">
+        <span>One character · persistent 3D world</span>
+        <strong>boxerOf.glb</strong>
+      </p>
+
+      <div className="intro-controls" aria-live="polite">
+        {loadState === "error" ? (
+          <button className="intro-enter-button" onClick={onRetry}>
+            Let&apos;s fight
+          </button>
+        ) : loadState === "ready" ? (
+          <>
+            {isEntering && (
+              <div
+                className="intro-progress"
+                role="progressbar"
+                aria-label="Entering portfolio"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={approachProgress}
+              >
+                <span style={{ width: `${approachProgress}%` }} />
+              </div>
+            )}
+            <button className="intro-enter-button" onClick={onEnter} disabled={!canEnter}>
+              <span>Let&apos;s fight</span>
+            </button>
+          </>
+        ) : (
+          <div
+            className={`intro-progress${loadProgress === null ? " is-indeterminate" : ""}`}
+            role="progressbar"
+            aria-label="Loading 3D model"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={loadProgress ?? undefined}
+          >
+            <span style={loadProgress === null ? undefined : { width: `${loadProgress}%` }} />
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Intro({ onEnter }: { onEnter: () => void }) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [loadState, setLoadState] = useState<"loading" | "ready" | "error">("loading");
+  const [loadProgress, setLoadProgress] = useState<number | null>(null);
+  const [approachProgress, setApproachProgress] = useState(0);
+  const [isEntering, setIsEntering] = useState(false);
+  const [retryCount, setRetryCount] = useState(0);
+  const isEnteringRef = useRef(false);
 
   useEffect(() => {
-    if (transitioning) return;
+    const canvas = canvasRef.current;
+    if (!canvas) return;
 
-    const loadingDuration = 6200;
-    let startedAt = 0;
+    let active = true;
     let frame = 0;
-    let completionTimer = 0;
+    let renderer: THREE.WebGLRenderer;
+    let model: THREE.Group | null = null;
+    let modelBaseY = 0;
+    let initialDistance = 6;
+    let approachStartedAt: number | null = null;
+    let lastProgressUpdate = 0;
+    const cameraTarget = new THREE.Vector3(0, 0, 0);
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 100);
+    scene.add(new THREE.HemisphereLight(0xc9d9e3, 0x1b1110, 2.2));
 
-    const updateProgress = (now: number) => {
-      if (!startedAt) startedAt = now;
-      const nextProgress = Math.min(100, Math.floor(((now - startedAt) / loadingDuration) * 100));
-      setProgress(nextProgress);
+    const keyLight = new THREE.DirectionalLight(0xffe6c1, 3.2);
+    keyLight.position.set(3.5, 4, 5);
+    scene.add(keyLight);
 
-      if (nextProgress === 100) {
-        completionTimer = window.setTimeout(onComplete, 900);
-      } else {
-        frame = requestAnimationFrame(updateProgress);
+    const rimLight = new THREE.DirectionalLight(0x779bb3, 2.5);
+    rimLight.position.set(-4, 2, -3);
+    scene.add(rimLight);
+
+    const resize = () => {
+      if (!active) return;
+      const width = Math.max(canvas.clientWidth, 1);
+      const height = Math.max(canvas.clientHeight, 1);
+      renderer.setSize(width, height, false);
+      camera.aspect = width / height;
+      camera.updateProjectionMatrix();
+      if (model) {
+        const bounds = new THREE.Box3().setFromObject(model, true);
+        const size = bounds.getSize(new THREE.Vector3());
+        const verticalDistance = size.y / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
+        const horizontalDistance =
+          size.x / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect);
+        initialDistance = Math.max(verticalDistance, horizontalDistance) * 2.4;
+        if (!isEnteringRef.current) camera.position.z = initialDistance;
+        camera.lookAt(cameraTarget);
       }
     };
 
-    frame = requestAnimationFrame(updateProgress);
-    return () => {
-      cancelAnimationFrame(frame);
-      window.clearTimeout(completionTimer);
+    try {
+      renderer = new THREE.WebGLRenderer({
+        canvas,
+        alpha: true,
+        antialias: true,
+        powerPreference: "low-power",
+      });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+      renderer.outputColorSpace = THREE.SRGBColorSpace;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.15;
+      resize();
+    } catch (error) {
+      console.error("Unable to initialize the entrance 3D scene.", error);
+      setLoadState("error");
+      return;
+    }
+
+    const loader = new GLTFLoader();
+    loader.setMeshoptDecoder(MeshoptDecoder);
+    loader.load(
+      "/boxerOf.glb",
+      (gltf) => {
+        if (!active) {
+          disposeThreeObject(gltf.scene);
+          return;
+        }
+
+        try {
+          prepareEntranceTextures(gltf.scene);
+        } catch (error) {
+          console.error("Unable to prepare textures for public/boxerOf.glb.", error);
+          disposeThreeObject(gltf.scene);
+          setLoadState("error");
+          return;
+        }
+
+        model = new THREE.Group();
+        model.add(gltf.scene);
+        model.updateMatrixWorld(true);
+        const bounds = new THREE.Box3().setFromObject(model, true);
+        const size = bounds.getSize(new THREE.Vector3());
+        if (!Number.isFinite(size.y) || size.y <= 0) {
+          console.error("The entrance model has invalid dimensions.");
+          setLoadState("error");
+          return;
+        }
+        model.scale.setScalar(3.2 / size.y);
+        model.updateMatrixWorld(true);
+        const normalizedBounds = new THREE.Box3().setFromObject(model, true);
+        const normalizedCenter = normalizedBounds.getCenter(new THREE.Vector3());
+        model.position.sub(normalizedCenter);
+        modelBaseY = model.position.y;
+        scene.add(model);
+        resize();
+        setLoadProgress(100);
+        setLoadState("ready");
+      },
+      (event) => {
+        if (!active || !event.lengthComputable || event.total <= 0) return;
+        setLoadProgress(Math.min(99, Math.round((event.loaded / event.total) * 100)));
+      },
+      (error) => {
+        if (!active) return;
+        console.error("Unable to load public/boxerOf.glb.", error);
+        setLoadState("error");
+      },
+    );
+
+    const animate = (now: number) => {
+      if (!active) return;
+      frame = window.requestAnimationFrame(animate);
+
+      if (model) {
+        if (isEnteringRef.current) {
+          if (approachStartedAt === null) approachStartedAt = now;
+          const duration = window.matchMedia("(prefers-reduced-motion: reduce)").matches
+            ? 700
+            : 2600;
+          const progress = Math.min(1, (now - approachStartedAt) / duration);
+          const eased = 1 - Math.pow(1 - progress, 3);
+          camera.position.z = initialDistance * (1 - 0.34 * eased);
+          camera.lookAt(cameraTarget);
+          model.rotation.y = Math.sin(now * 0.00022) * 0.06 + eased * 0.32;
+
+          if (now - lastProgressUpdate > 45 || progress === 1) {
+            lastProgressUpdate = now;
+            setApproachProgress(Math.round(progress * 100));
+          }
+          if (progress === 1) {
+            active = false;
+            onEnter();
+            return;
+          }
+        } else {
+          model.rotation.y = Math.sin(now * 0.00022) * 0.06;
+          model.position.y = modelBaseY + Math.sin(now * 0.001) * 0.025;
+        }
+      }
+
+      renderer.render(scene, camera);
     };
-  }, [onComplete, transitioning]);
+
+    const resizeObserver = new ResizeObserver(resize);
+    resizeObserver.observe(canvas);
+    window.addEventListener("resize", resize);
+    frame = window.requestAnimationFrame(animate);
+
+    return () => {
+      active = false;
+      window.cancelAnimationFrame(frame);
+      resizeObserver.disconnect();
+      window.removeEventListener("resize", resize);
+      if (model) disposeThreeObject(model);
+      renderer.dispose();
+    };
+  }, [onEnter, retryCount]);
+
+  const canEnter = loadState === "ready" && !isEntering;
 
   return (
-    <div
-      className={`entry-loading${isComplete ? " is-complete" : ""}${welcoming ? " is-welcoming" : ""}${transitioning ? " is-arriving" : ""}`}
-    >
-      <div className="entry-loading-content">
-        <div className="entry-loading-emblem" aria-hidden="true">
-          <div className="entry-loading-orbit orbit-one">
-            <Bird className="entry-loading-bird" />
-          </div>
-          <div className="entry-loading-orbit orbit-two">
-            <Bird className="entry-loading-bird" />
-          </div>
-          <div className="entry-loading-orbit orbit-three">
-            <Bird className="entry-loading-bird" />
-          </div>
-          <div className="entry-loading-smile">
-            <Icon name="smile" size={38} />
-          </div>
-        </div>
-        <p className="entry-loading-kicker">A digital journey by</p>
-        <h2 className="entry-loading-title">
-          {isComplete ? "Journey ready" : "Welcome to my Journey"}
-        </h2>
-        <div
-          className="entry-loading-progress"
-          role="progressbar"
-          aria-label="Loading portfolio"
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={progress}
-        >
-          <span style={{ width: `${progress}%` }} />
-        </div>
-        <p className="entry-loading-percent">{progress}%</p>
-        <span className="sr-only" aria-live="polite">
-          {isComplete ? "Portfolio ready" : ""}
-        </span>
+    <div className={`intro${isEntering ? " is-entering" : ""}`} role="dialog" aria-label="Portfolio entrance">
+      <canvas key={retryCount} ref={canvasRef} className="intro-scene" aria-hidden="true" />
+      <div className="intro-copy">
+        <p className="intro-kicker">Personal portfolio · 2026</p>
+        <h1>
+          Aryasatya
+          <span>Naryama</span>
+        </h1>
+        <p className="intro-title">Data analyst · Web developer · Creative thinker</p>
       </div>
-      <Bird className="entry-loading-arrival-bird arrival-one" />
-      <Bird className="entry-loading-arrival-bird arrival-two" />
+
+      <p className="intro-model-note">
+        <span>3D character preview</span>
+        <strong>boxerOf.glb</strong>
+      </p>
+
+      <div className="intro-controls" aria-live="polite">
+        <p className="intro-status">
+          {isEntering
+            ? "Approaching model"
+            : loadState === "ready"
+              ? "Model ready"
+              : loadState === "error"
+                ? "Model could not be loaded"
+                : loadProgress === null
+                  ? "Preparing model"
+                  : `Loading model · ${loadProgress}%`}
+        </p>
+        {loadState === "loading" || isEntering ? (
+          <div
+            className={`intro-progress${loadProgress === null && !isEntering ? " is-indeterminate" : ""}`}
+            role="progressbar"
+            aria-label={isEntering ? "Approaching model" : "Loading 3D model"}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={isEntering ? approachProgress : (loadProgress ?? undefined)}
+          >
+            <span
+              style={{
+                width: isEntering
+                  ? `${approachProgress}%`
+                  : loadProgress === null
+                    ? undefined
+                    : `${loadProgress}%`,
+              }}
+            />
+          </div>
+        ) : loadState === "error" ? (
+          <button
+            className="intro-enter-button"
+            onClick={() => {
+              setLoadState("loading");
+              setLoadProgress(null);
+              setRetryCount((count) => count + 1);
+            }}
+          >
+            Retry model
+          </button>
+        ) : (
+          <button
+            className="intro-enter-button"
+            onClick={() => {
+              isEnteringRef.current = true;
+              setIsEntering(true);
+            }}
+            disabled={!canEnter}
+          >
+            Enter portfolio <span aria-hidden="true">↗</span>
+          </button>
+        )}
+      </div>
     </div>
   );
 }
@@ -929,6 +1937,7 @@ function GameArtwork({ project }: { project: Project }) {
   const isCat = project.gameTheme === "cat";
   const isKnowledge = project.gameTheme === "knowledge";
   const isEternal = project.gameTheme === "eternal";
+  const isFlow = project.gameTheme === "flow";
 
   return (
     <div
@@ -946,8 +1955,10 @@ function GameArtwork({ project }: { project: Project }) {
               : isEternal
                 ? "FIGHT 001"
                 : isCat
-                ? "ROOM 004"
-                : "ARENA 002"}
+                  ? "ROOM 004"
+                  : isFlow
+                    ? "ELEMENTS 001"
+                    : "ARENA 002"}
       </span>
       {isKnowledge && (
         <svg
@@ -1113,6 +2124,28 @@ function GameArtwork({ project }: { project: Project }) {
           <path d="M0 494q190-22 360 0t440 0v6H0Z" fill="#d5aa78" opacity=".65" />
         </svg>
       )}
+      {isFlow && (
+        <svg
+          className="flow-element-art"
+          viewBox="0 0 800 500"
+          preserveAspectRatio="xMidYMid slice"
+          focusable="false"
+        >
+          <circle cx="635" cy="252" r="177" fill="rgba(34,211,238,.08)" />
+          <circle cx="635" cy="252" r="145" fill="none" stroke="#67e8f9" strokeWidth="2" opacity=".48" />
+          <circle cx="635" cy="252" r="119" fill="none" stroke="#c4b5fd" strokeWidth="1.5" strokeDasharray="4 12" opacity=".62" />
+          <path d="M433 424h367" stroke="#d6b38b" strokeWidth="3" opacity=".55" />
+          <path d="m585 418 17-92q4-19 22-20h23q19 1 23 20l19 92h-34l-13-57-10 57z" fill="#101c29" />
+          <circle cx="636" cy="279" r="19" fill="#172333" />
+          <path d="m606 329-43-48-18 17 42 61m76-31 34-56 20 14-29 67" fill="none" stroke="#172333" strokeWidth="19" strokeLinecap="round" />
+          <path d="M716 155q-31-27-4-55 1 20 16 24 12-28 33-38-9 25 7 44 17 21-4 44-23 23-48 5z" fill="#fb923c" opacity=".9" />
+          <path d="M709 355q23-19 48 0t48 0m-86 18q20-15 40 0t41 0" fill="none" stroke="#67e8f9" strokeWidth="8" strokeLinecap="round" opacity=".92" />
+          <path d="m498 340 30-58 32 58zm28-27 21-42 24 42z" fill="#a3a18d" opacity=".86" />
+          <path d="M522 189q34-37 74-15m-61 36q31-23 61-9" fill="none" stroke="#dbeafe" strokeWidth="4" strokeLinecap="round" opacity=".75" />
+          <circle cx="717" cy="253" r="5" fill="#fed7aa" />
+          <circle cx="536" cy="238" r="4" fill="#bae6fd" />
+        </svg>
+      )}
       <div className="game-art-center">
         <span>
           {isKnowledge
@@ -1123,7 +2156,9 @@ function GameArtwork({ project }: { project: Project }) {
                 ? "RUN // SURVIVE"
                 : isCat
                   ? "CARE // PLAY // REST"
-                  : "FIGHT // ADAPT"}
+                  : isFlow
+                    ? "BEND // STRIKE // SURVIVE"
+                    : "FIGHT // ADAPT"}
         </span>
         <strong>
           {isKnowledge ? (
@@ -1150,6 +2185,8 @@ function GameArtwork({ project }: { project: Project }) {
               <br />
               CAT
             </>
+          ) : isFlow ? (
+            "FLOW"
           ) : (
             <>
               STREET
@@ -1167,6 +2204,8 @@ function GameArtwork({ project }: { project: Project }) {
                 ? "THREE LANES. ONE CHANCE."
                 : isCat
                   ? "MOCHI'S ROOM IS YOURS TO EXPLORE."
+                  : isFlow
+                    ? "MASTER THE FOUR ELEMENTS."
                   : "ENTER THE ARENA."}
         </i>
       </div>
@@ -1179,8 +2218,18 @@ function GameArtwork({ project }: { project: Project }) {
               ? "PROTOCOL ACTIVE"
               : isCat
                 ? "MOCHI'S ROOM"
+                : isFlow
+                  ? "FOUR ELEMENTS // ONE ARENA"
                 : "SYSTEM ARMED"}{" "}
-        <b>{isKnowledge ? "BEGIN THE QUEST ↗" : isCat ? "MEET MOCHI ↗" : "PLAY NOW ↗"}</b>
+        <b>
+            {isKnowledge
+              ? "BEGIN THE QUEST ↗"
+              : isCat
+                ? "MEET MOCHI ↗"
+                : isFlow
+                  ? "ENTER THE ARENA ↗"
+                  : "PLAY NOW ↗"}
+        </b>
       </span>
     </div>
   );
@@ -1233,6 +2282,8 @@ function PerformanceHud({ enabled }: { enabled: boolean }) {
     };
   }, [enabled]);
 
+  if (!enabled) return null;
+
   return (
     <output
       className={`performance-hud${fps !== null && fps < 50 ? " is-low" : ""}`}
@@ -1247,15 +2298,16 @@ function PerformanceHud({ enabled }: { enabled: boolean }) {
 }
 
 export default function App() {
-  const returningToProjects =
-    typeof window !== "undefined" && window.location.hash === "#projects";
-  const [entered, setEntered] = useState(returningToProjects);
-  const [introVisible, setIntroVisible] = useState(!returningToProjects);
-  const [entryLoading, setEntryLoading] = useState(false);
-  const [entryWelcome, setEntryWelcome] = useState(false);
+  const initialHash =
+    typeof window !== "undefined" ? window.location.hash.slice(1) : "";
+  const returningToScene =
+    navItems.includes(initialHash) && initialHash !== "home";
+  const [entered, setEntered] = useState(returningToScene);
+  const [introVisible, setIntroVisible] = useState(!returningToScene);
   const [entryTransition, setEntryTransition] = useState(false);
+  const [returnTransition, setReturnTransition] = useState(false);
   const [homeWelcome, setHomeWelcome] = useState(false);
-  const [active, setActive] = useState("home");
+  const [active, setActive] = useState(initialHash || "home");
   const [menuOpen, setMenuOpen] = useState(false);
   const [project, setProject] = useState<Project | null>(null);
   const [playingGameUrl, setPlayingGameUrl] = useState<string | null>(null);
@@ -1269,13 +2321,9 @@ export default function App() {
   const scrollProgressRef = useRef<HTMLSpanElement>(null);
   const gameModalTimeoutRef = useRef<number | null>(null);
   const musicRequestRef = useRef(0);
-  const navigationTargetRef = useRef<string | null>(null);
-  const navigationScrollTimeoutRef = useRef<number | null>(null);
-
-  const completeEntryLoading = useCallback(() => {
-    setEntryTransition(true);
-    setHomeWelcome(true);
-  }, []);
+  const activeSectionRef = useRef(active);
+  const enteredRef = useRef(entered);
+  enteredRef.current = entered;
 
   useEffect(() => {
     document.querySelectorAll<HTMLLinkElement>('link[rel~="icon"]').forEach((icon) => {
@@ -1330,19 +2378,25 @@ export default function App() {
     if (!entryTransition) return;
 
     const timer = window.setTimeout(() => {
-      setEntryLoading(false);
       setEntryTransition(false);
       setIntroVisible(false);
-    }, 1800);
+    }, window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      ? 700
+      : SCENE_TRANSITION_DURATION);
     return () => window.clearTimeout(timer);
   }, [entryTransition]);
 
   useEffect(() => {
-    if (!entryWelcome) return;
+    if (!returnTransition) return;
 
-    const timer = window.setTimeout(() => setEntryWelcome(false), 1800);
+    const timer = window.setTimeout(
+      () => setReturnTransition(false),
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+        ? 700
+        : SCENE_TRANSITION_DURATION,
+    );
     return () => window.clearTimeout(timer);
-  }, [entryWelcome]);
+  }, [returnTransition]);
 
   useEffect(() => {
     if (!homeWelcome) return;
@@ -1403,12 +2457,12 @@ export default function App() {
     }
   };
 
-  const enter = () => {
-    if (entryLoading) return;
-    setEntryWelcome(true);
-    setEntryLoading(true);
+  const enter = useCallback(() => {
+    setEntryTransition(true);
+    setReturnTransition(false);
+    setHomeWelcome(true);
     setEntered(true);
-  };
+  }, []);
 
   const returnToEntrance = () => {
     void setMusicOn(false);
@@ -1424,11 +2478,11 @@ export default function App() {
     }
     setProject(null);
     setMenuOpen(false);
+    activeSectionRef.current = "home";
     setActive("home");
     setEntered(false);
-    setEntryLoading(false);
-    setEntryWelcome(false);
     setEntryTransition(false);
+    setReturnTransition(true);
     setHomeWelcome(false);
     setIntroVisible(true);
   };
@@ -1444,7 +2498,7 @@ export default function App() {
 
     const lenis = new Lenis({
       autoRaf: true,
-      lerp: 0.1,
+      lerp: 0.08,
       smoothWheel: true,
       syncTouch: false,
       stopInertiaOnNavigate: true,
@@ -1457,12 +2511,18 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (introVisible || project) {
+    if (introVisible || project || !entered) {
       lenisRef.current?.stop();
     } else {
       lenisRef.current?.start();
     }
-  }, [introVisible, project]);
+  }, [introVisible, project, entered]);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    root.classList.toggle("cinematic-scroll", entered && !introVisible);
+    return () => root.classList.remove("cinematic-scroll");
+  }, [entered, introVisible]);
 
   useEffect(() => {
     let lastFlockScrollY = window.scrollY;
@@ -1537,15 +2597,6 @@ export default function App() {
         intersectingSections.forEach((entry) => entry.target.classList.add("in-view"));
 
         const activeLine = window.innerHeight * 0.35;
-        const pendingTarget = navigationTargetRef.current
-          ? document.getElementById(navigationTargetRef.current)
-          : null;
-        if (pendingTarget) {
-          const bounds = pendingTarget.getBoundingClientRect();
-          if (bounds.top > activeLine || bounds.bottom <= activeLine) return;
-          navigationTargetRef.current = null;
-        }
-
         const activeSection = Array.from(
           document.querySelectorAll<HTMLElement>("section[id]"),
         ).find((section) => {
@@ -1555,6 +2606,7 @@ export default function App() {
 
         if (activeSection) {
           const sectionId = activeSection.id;
+          activeSectionRef.current = sectionId;
           setActive((current) => (current === sectionId ? current : sectionId));
         }
       },
@@ -1597,9 +2649,6 @@ export default function App() {
       cancelAnimationFrame(pointerFrame);
       window.clearTimeout(flockResetTimer);
       document.documentElement.classList.remove("page-scrolled", "page-scrolling");
-      if (navigationScrollTimeoutRef.current !== null) {
-        window.clearTimeout(navigationScrollTimeoutRef.current);
-      }
       if (gameModalTimeoutRef.current !== null) {
         window.clearTimeout(gameModalTimeoutRef.current);
       }
@@ -1609,33 +2658,17 @@ export default function App() {
   const scrollTo = (id: string, targetOverride?: HTMLElement) => {
     const target = targetOverride ?? document.getElementById(id);
     if (target) {
-      setActive(id);
+      if (!targetOverride) target.scrollTop = 0;
+      activeSectionRef.current = id;
+      startTransition(() => setActive(id));
       const prefersReducedMotion = window.matchMedia(
         "(prefers-reduced-motion: reduce)",
       ).matches;
-      if (navigationScrollTimeoutRef.current !== null) {
-        window.clearTimeout(navigationScrollTimeoutRef.current);
-        navigationScrollTimeoutRef.current = null;
-      }
-
-      const activeLine = window.innerHeight * 0.35;
-      const bounds = target.getBoundingClientRect();
-      const targetIsActive = bounds.top <= activeLine && bounds.bottom > activeLine;
-      navigationTargetRef.current = targetIsActive ? null : id;
-      if (!targetIsActive) {
-        navigationScrollTimeoutRef.current = window.setTimeout(
-          () => {
-            navigationTargetRef.current = null;
-            navigationScrollTimeoutRef.current = null;
-          },
-          prefersReducedMotion ? 250 : 1800,
-        );
-      }
 
       if (window.location.hash !== `#${id}`) {
         window.history.pushState(null, "", `#${id}`);
       }
-      if (lenisRef.current) {
+      if (lenisRef.current && !enteredRef.current) {
         lenisRef.current.scrollTo(
           target,
           prefersReducedMotion
@@ -1643,9 +2676,11 @@ export default function App() {
             : { duration: 1.1, offset: targetOverride ? -100 : 0 },
         );
       } else {
-        target.scrollIntoView({
+        const top =
+          window.scrollY + target.getBoundingClientRect().top - (targetOverride ? 100 : 0);
+        window.scrollTo({
+          top,
           behavior: prefersReducedMotion ? "auto" : "smooth",
-          block: "start",
         });
       }
     }
@@ -1680,7 +2715,8 @@ export default function App() {
     const syncLocationHash = () => {
       const id = window.location.hash.slice(1);
       if (!navItems.includes(id)) return;
-      window.requestAnimationFrame(() => scrollTo(id));
+      activeSectionRef.current = id;
+      setActive(id);
     };
 
     syncLocationHash();
@@ -1706,24 +2742,25 @@ export default function App() {
     <div
       className={`app ${entered ? "experience-entered" : ""}${
         introVisible ? " intro-visible" : ""
-      }${entryLoading ? " entry-loading-active" : ""}`}
+      }${entryTransition ? " entry-transitioning" : ""}${
+        returnTransition ? " returning-to-entrance" : ""
+      }`}
       onClickCapture={handleInteractiveSfx}
     >
-      <AtmosphericBackground entered={entered} />
+      <FireBackground enabled={!playingGameUrl} />
+      <PersistentCharacterWorld
+        entered={entered}
+        introVisible={introVisible}
+        entryTransition={entryTransition}
+        returnTransition={returnTransition}
+        suspended={Boolean(playingGameUrl)}
+        section={active}
+        sectionIndex={Math.max(0, navItems.indexOf(active))}
+        activeSectionRef={activeSectionRef}
+        onEnter={enter}
+      />
       <BirdCursor />
-      <PerformanceHud enabled={!playingGameUrl} />
-      {introVisible && (
-        <div className={entryTransition ? "intro-leaving" : ""}>
-          <Intro onEnter={enter} onSkip={enter} />
-        </div>
-      )}
-      {entryLoading && (
-        <EntryLoading
-          welcoming={entryWelcome}
-          transitioning={entryTransition}
-          onComplete={completeEntryLoading}
-        />
-      )}
+      <PerformanceHud enabled={!playingGameUrl && entered && !introVisible} />
       {homeWelcome && <HomeWelcomeFlight />}
 
       <div className="scroll-progress" aria-hidden="true">
@@ -1770,7 +2807,7 @@ export default function App() {
       </header>
 
       <main>
-        <section id="home" className="hero">
+        <section id="home" className={`hero${active === "home" ? " scene-active" : ""}`}>
           <div className="hero-coordinates">
             <span>06.2088° S</span>
             <span>106.8456° E</span>
@@ -1828,7 +2865,7 @@ export default function App() {
           </div>
           <div className="hero-portrait">
             <img
-              src="/portfolio/Aryasatya.jpg"
+              src="/portfolio/Aryasatya.webp"
               alt="Aryasatya Naryama outdoors"
               fetchPriority="high"
               decoding="async"
@@ -1845,16 +2882,16 @@ export default function App() {
           </button>
         </section>
 
-        <section id="about" className="chapter about">
+        <section id="about" className={`chapter about${active === "about" ? " scene-active" : ""}`}>
           <div className="section-label reveal">
-            <span>01</span>
+            <span>02</span>
             <i />
             <p>Beyond the surface</p>
           </div>
           <div className="about-grid">
             <div className="about-portrait">
               <img
-                src="/portfolio/THEGREAT.jpg"
+                src="/portfolio/THEGREAT.webp"
                 alt="Aryasatya Naryama portrait"
                 loading="lazy"
                 decoding="async"
@@ -1891,9 +2928,9 @@ export default function App() {
           </div>
         </section>
 
-        <section id="skills" className="chapter skills">
+        <section id="skills" className={`chapter skills${active === "skills" ? " scene-active" : ""}`}>
           <div className="section-label reveal">
-            <span>02</span>
+            <span>03</span>
             <i />
             <p>Constellation of craft</p>
           </div>
@@ -1926,9 +2963,9 @@ export default function App() {
           </div>
         </section>
 
-        <section id="projects" className="chapter projects">
+        <section id="projects" className={`chapter projects${active === "projects" ? " scene-active" : ""}`}>
           <div className="section-label reveal">
-            <span>03</span>
+            <span>04</span>
             <i />
             <p>Selected work</p>
           </div>
@@ -1946,7 +2983,7 @@ export default function App() {
                 <button
                   className="project-visual"
                   onClick={() => setProject(item)}
-                  aria-label={`Open ${item.title} project details`}
+                  aria-label={`Start ${item.title}`}
                 >
                   {item.gameTheme ? (
                     <GameArtwork project={item} />
@@ -1959,7 +2996,7 @@ export default function App() {
                     />
                   )}
                   <span className="project-open">
-                    View case <Icon name="arrow" />
+                    Start <Icon name="arrow" />
                   </span>
                 </button>
                 <div className="project-copy">
@@ -1977,9 +3014,9 @@ export default function App() {
           </div>
         </section>
 
-        <section id="journey" className="chapter journey">
+        <section id="journey" className={`chapter journey${active === "journey" ? " scene-active" : ""}`}>
           <div className="section-label reveal">
-            <span>04</span>
+            <span>05</span>
             <i />
             <p>Journey</p>
           </div>
@@ -2008,12 +3045,12 @@ export default function App() {
           </div>
         </section>
 
-        <section id="contact" className="chapter contact">
+        <section id="contact" className={`chapter contact${active === "contact" ? " scene-active" : ""}`}>
           <div className="contact-bird">
             <Bird />
           </div>
           <div className="section-label reveal">
-            <span>05</span>
+            <span>06</span>
             <i />
             <p>Final chapter</p>
           </div>
