@@ -6,6 +6,7 @@ Aryasatya.jpg -filter -diff -merge -text
 Excel1.jpg -filter -diff -merge -text
 portfolio/Aryasatya.jpg -filter -diff -merge -text
 portfolio/Excel1.jpg -filter -diff -merge -text
+portfolio/*.webp -filter -diff -merge -text
 "portfolio/NewNws copy.png" -filter -diff -merge -text
 portfolio/NewNws.png -filter -diff -merge -text
 portfolio/Soviet1.jpg -filter -diff -merge -text
