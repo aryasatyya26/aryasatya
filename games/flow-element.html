@@ -153,12 +153,20 @@
     #action-hud.hidden {
       display: none;
     }
+    #match-hud.hidden {
+      display: none !important;
+    }
     #action-hud .ability-btn {
       touch-action: none;
       -webkit-tap-highlight-color: transparent;
     }
     #start-modal, #round-modal {
       touch-action: pan-y;
+    }
+    #orientation-prompt {
+      z-index: 100;
+      background: rgba(10, 8, 6, 0.96);
+      touch-action: manipulation;
     }
 
     @media (pointer: coarse), (max-width: 680px) {
@@ -251,6 +259,96 @@
         height: 152px;
       }
     }
+    @media (orientation: landscape) and (max-height: 520px) {
+      #match-hud {
+        display: block !important;
+        padding: max(8px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 0 max(12px, env(safe-area-inset-left));
+      }
+      #match-title-row {
+        position: absolute;
+        top: max(6px, env(safe-area-inset-top));
+        left: 50%;
+        width: min(24vw, 300px);
+        max-width: none;
+        gap: 8px;
+        transform: translateX(-50%);
+      }
+      #match-title-row .fvf-banner {
+        font-size: clamp(10px, 1.7vw, 15px);
+        letter-spacing: 0.06em;
+      }
+      #match-score-row {
+        position: absolute;
+        top: max(36px, calc(env(safe-area-inset-top) + 30px));
+        left: 50%;
+        gap: 8px;
+        margin: 0;
+        padding: 3px 8px;
+        transform: translateX(-50%);
+      }
+      #match-player-controls { display: contents; }
+      #player-vitals-card {
+        position: absolute;
+        top: max(8px, env(safe-area-inset-top));
+        left: max(12px, env(safe-area-inset-left));
+        gap: 7px;
+        padding: 4px 8px;
+      }
+      #player-vitals-card .w-28 { width: clamp(64px, 10vw, 88px); }
+      #player-vitals-card .w-16 { width: 46px; }
+      #player-vitals-card .w-12 { width: 34px; }
+      #match-utility-controls {
+        position: absolute;
+        top: max(10px, env(safe-area-inset-top));
+        right: max(12px, env(safe-area-inset-right));
+        gap: 6px;
+      }
+      #match-element-switcher {
+        position: absolute;
+        top: max(58px, calc(env(safe-area-inset-top) + 50px));
+        left: max(12px, env(safe-area-inset-left));
+        max-width: 34vw;
+        flex-wrap: wrap;
+        gap: 4px;
+        margin: 0;
+      }
+      #match-element-switcher .el-pill {
+        padding: 1px 6px;
+        font-size: 9px;
+      }
+    }
+    @media (orientation: landscape) and (max-height: 520px) and (max-width: 760px) {
+      #match-title-row {
+        top: max(6px, env(safe-area-inset-top));
+        width: min(42vw, 300px);
+      }
+      #match-title-row .fvf-banner {
+        font-size: clamp(10px, 2.2vw, 16px);
+        letter-spacing: 0.08em;
+      }
+      #match-score-row {
+        top: max(36px, calc(env(safe-area-inset-top) + 30px));
+        gap: 5px;
+        padding: 2px 6px;
+      }
+      #player-vitals-card {
+        top: max(58px, calc(env(safe-area-inset-top) + 52px));
+        left: max(8px, env(safe-area-inset-left));
+        gap: 5px;
+        padding: 3px 6px;
+      }
+      #player-vitals-card .w-28 { width: clamp(58px, 11vw, 76px); }
+      #match-utility-controls {
+        top: max(58px, calc(env(safe-area-inset-top) + 52px));
+        right: max(8px, env(safe-area-inset-right));
+      }
+      #match-element-switcher {
+        top: max(110px, calc(env(safe-area-inset-top) + 104px));
+        left: max(8px, env(safe-area-inset-left));
+        max-width: calc(100vw - 16px);
+        flex-wrap: nowrap;
+      }
+    }
 
     /* Custom Scrollbar for Modals */
     ::-webkit-scrollbar { width: 6px; }
@@ -276,7 +374,7 @@
 
   <!-- Top Match HUD -->
   <div id="match-hud" class="fixed top-0 inset-x-0 z-20 pointer-events-none flex flex-col items-center pt-2.5 px-3 hidden">
-    <div class="flex items-center justify-center w-full max-w-xl gap-3">
+    <div id="match-title-row" class="flex items-center justify-center w-full max-w-xl gap-3">
       <div class="fvf-line flex-1"></div>
       <h1 class="font-cinzel fvf-banner text-[#f8ecd2] text-sm sm:text-lg md:text-xl font-bold uppercase whitespace-nowrap">
         FOUR VERSUS FOUR
@@ -285,7 +383,7 @@
     </div>
 
     <!-- Team Alive Pips, Timer & Score -->
-    <div class="flex items-center gap-3 mt-1 bg-black/50 backdrop-blur-md px-3.5 py-1 rounded-full border border-amber-200/25 shadow-lg">
+    <div id="match-score-row" class="flex items-center gap-3 mt-1 bg-black/50 backdrop-blur-md px-3.5 py-1 rounded-full border border-amber-200/25 shadow-lg">
       <div id="blue-pips" class="flex items-center gap-1.5"></div>
       <span id="team-score-text" class="text-xs font-extrabold tracking-wider text-amber-100 px-1">4 - 4</span>
       <div id="red-pips" class="flex items-center gap-1.5"></div>
@@ -295,8 +393,8 @@
     </div>
 
     <!-- Player Vital Bars (HP, Chi/Energy, Stamina) & Quick Controls -->
-    <div class="mt-2 flex flex-wrap items-center justify-center gap-2 pointer-events-auto">
-      <div class="bg-black/60 backdrop-blur-md border border-white/15 rounded-2xl px-3 py-1.5 flex items-center gap-2.5 shadow-xl">
+    <div id="match-player-controls" class="mt-2 flex flex-wrap items-center justify-center gap-2 pointer-events-auto">
+      <div id="player-vitals-card" class="bg-black/60 backdrop-blur-md border border-white/15 rounded-2xl px-3 py-1.5 flex items-center gap-2.5 shadow-xl">
         <span id="player-elem-badge" class="text-[11px] font-extrabold tracking-wider px-2.5 py-0.5 rounded-full bg-orange-600 text-white shadow">FIRE</span>
         <div class="flex flex-col gap-1">
           <!-- HP Bar -->
@@ -320,19 +418,21 @@
       </div>
 
       <!-- Target Lock, Audio & Menu Buttons -->
-      <button id="btn-lock" title="Target Lock-On (T / Tab)" class="bg-black/60 hover:bg-black/80 border border-white/20 text-amber-100 rounded-full w-8 h-8 flex items-center justify-center text-xs shadow-lg cursor-pointer">
-        🎯
-      </button>
-      <button id="btn-mute" title="Toggle Audio" class="bg-black/60 hover:bg-black/80 border border-white/20 text-amber-100 rounded-full w-8 h-8 flex items-center justify-center text-xs shadow-lg cursor-pointer">
-        🔊
-      </button>
-      <button id="btn-menu" title="Menu & Pengaturan" class="bg-black/60 hover:bg-black/80 border border-white/20 text-amber-100 rounded-full px-2.5 h-8 flex items-center justify-center text-[11px] font-semibold shadow-lg cursor-pointer">
-        ⚙️
-      </button>
+      <div id="match-utility-controls" class="flex items-center gap-2">
+        <button id="btn-lock" title="Target Lock-On (T / Tab)" class="bg-black/60 hover:bg-black/80 border border-white/20 text-amber-100 rounded-full w-8 h-8 flex items-center justify-center text-xs shadow-lg cursor-pointer">
+          🎯
+        </button>
+        <button id="btn-mute" title="Toggle Audio" class="bg-black/60 hover:bg-black/80 border border-white/20 text-amber-100 rounded-full w-8 h-8 flex items-center justify-center text-xs shadow-lg cursor-pointer">
+          🔊
+        </button>
+        <button id="btn-menu" title="Menu & Pengaturan" class="bg-black/60 hover:bg-black/80 border border-white/20 text-amber-100 rounded-full px-2.5 h-8 flex items-center justify-center text-[11px] font-semibold shadow-lg cursor-pointer">
+          ⚙️
+        </button>
+      </div>
     </div>
 
     <!-- Element Quick Switch Pills (Keys 1-4) -->
-    <div class="mt-1.5 flex items-center gap-1.5 pointer-events-auto">
+    <div id="match-element-switcher" class="mt-1.5 flex items-center gap-1.5 pointer-events-auto">
       <button onclick="switchPlayerElement('fire')" data-el="fire" class="el-pill px-2.5 py-0.5 rounded-full text-[10px] font-bold border border-orange-400/50 bg-orange-950/75 text-orange-200 hover:bg-orange-700/75 transition cursor-pointer">[1] 🔥 FIRE</button>
       <button onclick="switchPlayerElement('water')" data-el="water" class="el-pill px-2.5 py-0.5 rounded-full text-[10px] font-bold border border-sky-400/50 bg-sky-950/75 text-sky-200 hover:bg-sky-700/75 transition cursor-pointer">[2] 🌊 WATER</button>
       <button onclick="switchPlayerElement('earth')" data-el="earth" class="el-pill px-2.5 py-0.5 rounded-full text-[10px] font-bold border border-amber-500/50 bg-amber-950/75 text-amber-200 hover:bg-amber-700/75 transition cursor-pointer">[3] 🪨 EARTH</button>
@@ -612,6 +712,17 @@
           GANTI ELEMEN
         </button>
       </div>
+    </div>
+  </div>
+
+  <div id="orientation-prompt" class="fixed inset-0 hidden items-center justify-center p-6 text-center" role="dialog" aria-modal="true" aria-labelledby="orientation-title">
+    <div class="max-w-sm text-amber-50">
+      <div class="mb-3 text-5xl text-amber-300" aria-hidden="true">↻</div>
+      <h2 id="orientation-title" class="font-cinzel text-2xl font-extrabold text-amber-100">Putar perangkat</h2>
+      <p class="mt-2 text-sm text-stone-300">Flow Elements dimainkan dalam posisi landscape. Putar ponsel ke samping untuk melanjutkan.</p>
+      <button id="btn-orientation-retry" class="mt-5 rounded-xl border border-amber-300/50 bg-amber-500/20 px-4 py-2 text-sm font-bold text-amber-100">
+        COBA MODE LANDSCAPE
+      </button>
     </div>
   </div>
 
@@ -3082,6 +3193,9 @@
     // =========================================================================
     const keys = {};
     const joyVec = { x: 0, y: 0 };
+    let basicAttackHeld = false;
+    let basicAttackPointerId = null;
+    let lastBasicAttackPointerAt = 0;
 
     window.addEventListener('keydown', (e) => {
       if (e.code === 'Digit1') switchPlayerElement('fire');
@@ -3149,6 +3263,8 @@
       Object.keys(keys).forEach((code) => { keys[code] = false; });
       resetJoystick();
       resetMobileSkillAim();
+      basicAttackHeld = false;
+      basicAttackPointerId = null;
       camTouchId = null;
       isDraggingCam = false;
       if (player) {
@@ -3255,6 +3371,64 @@
     function isMobileSkillLayout() {
       return window.matchMedia('(pointer: coarse), (max-width: 680px)').matches;
     }
+
+    function updateMobileOrientationPrompt() {
+      const prompt = document.getElementById('orientation-prompt');
+      const inGame = gameActive
+        && document.getElementById('start-modal').classList.contains('hidden')
+        && document.getElementById('round-modal').classList.contains('hidden');
+      const showPrompt = inGame
+        && isMobileSkillLayout()
+        && window.matchMedia('(orientation: portrait)').matches;
+      prompt.classList.toggle('hidden', !showPrompt);
+      prompt.classList.toggle('flex', showPrompt);
+    }
+
+    function requestMobileLandscape() {
+      if (!isMobileSkillLayout() || !window.matchMedia('(orientation: portrait)').matches) {
+        updateMobileOrientationPrompt();
+        return;
+      }
+
+      const orientation = window.screen && window.screen.orientation;
+      if (!orientation || typeof orientation.lock !== 'function') {
+        updateMobileOrientationPrompt();
+        return;
+      }
+
+      try {
+        const fullscreenRequest = !document.fullscreenElement && document.documentElement.requestFullscreen
+          ? document.documentElement.requestFullscreen()
+          : null;
+        const lockRequest = fullscreenRequest
+          ? fullscreenRequest.then(() => orientation.lock('landscape'))
+          : orientation.lock('landscape');
+        lockRequest.then(updateMobileOrientationPrompt).catch(error => {
+          console.warn('Landscape mode could not be locked; rotate the device manually.', error);
+          updateMobileOrientationPrompt();
+        });
+      } catch (error) {
+        console.warn('Landscape mode could not be requested; rotate the device manually.', error);
+        updateMobileOrientationPrompt();
+      }
+    }
+
+    function releaseMobileLandscape() {
+      const orientation = window.screen && window.screen.orientation;
+      if (orientation && typeof orientation.unlock === 'function') orientation.unlock();
+      if (document.fullscreenElement && document.exitFullscreen) {
+        document.exitFullscreen().catch(error => {
+          console.warn('Could not exit fullscreen mode.', error);
+        });
+      }
+    }
+
+    window.addEventListener('resize', updateMobileOrientationPrompt);
+    window.addEventListener('orientationchange', updateMobileOrientationPrompt);
+    if (window.screen && window.screen.orientation && window.screen.orientation.addEventListener) {
+      window.screen.orientation.addEventListener('change', updateMobileOrientationPrompt);
+    }
+    document.getElementById('btn-orientation-retry').addEventListener('click', requestMobileLandscape);
 
     function getMobileSkillAimDirection(preferredDirection = null) {
       if (!player) return preferredDirection || new THREE.Vector3(0, 0, -1);
@@ -3396,7 +3570,30 @@
     joyZone.addEventListener('touchcancel', endJoystickTouch);
 
     // HUD Button Click Listeners
-    document.getElementById('btn-attack').addEventListener('click', () => { if (gameActive && player) performPrimaryCombo(player); });
+    const btnAttack = document.getElementById('btn-attack');
+    btnAttack.addEventListener('pointerdown', (e) => {
+      if (!isMobileSkillLayout() || e.button !== 0) return;
+      e.preventDefault();
+      if (basicAttackPointerId !== null || !gameActive || !player || !player.alive || countdownActive) return;
+      basicAttackPointerId = e.pointerId;
+      basicAttackHeld = true;
+      lastBasicAttackPointerAt = performance.now();
+      sfx.init();
+      performPrimaryCombo(player);
+    });
+    function releaseBasicAttackPointer(e) {
+      if (e.pointerId !== basicAttackPointerId) return;
+      basicAttackPointerId = null;
+      basicAttackHeld = false;
+    }
+    window.addEventListener('pointerup', releaseBasicAttackPointer);
+    window.addEventListener('pointercancel', releaseBasicAttackPointer);
+    btnAttack.addEventListener('click', (e) => {
+      if (!gameActive || !player) return;
+      if (isMobileSkillLayout() && e.detail > 0 && performance.now() - lastBasicAttackPointerAt < 500) return;
+      sfx.init();
+      performPrimaryCombo(player);
+    });
     document.getElementById('btn-skill-e').addEventListener('click', () => { if (!isMobileSkillLayout() && gameActive && player) startElementalSkill(player, 'E'); });
     document.getElementById('btn-skill-r').addEventListener('click', () => { if (!isMobileSkillLayout() && gameActive && player) startElementalSkill(player, 'R'); });
     document.getElementById('btn-skill-f').addEventListener('click', () => { if (!isMobileSkillLayout() && gameActive && player) startElementalSkill(player, 'F'); });
@@ -3691,6 +3888,9 @@
         if (!f.alive) continue;
 
         f.attackCd = Math.max(0, f.attackCd - dt);
+        if (f.isPlayer && basicAttackHeld && gameActive && !countdownActive && f.attackCd <= 0 && !f.castState) {
+          performPrimaryCombo(f);
+        }
         f.dashCd = Math.max(0, f.dashCd - dt);
         f.dashTimer = Math.max(0, f.dashTimer - dt);
         f.hitReactTimer = Math.max(0, f.hitReactTimer - dt);
@@ -4488,6 +4688,7 @@ console.log('Flow Elements 4v4 Authoritative Server berjalan di ws://localhost:8
       document.getElementById('action-hud').classList.remove('hidden');
       document.getElementById('crosshair').classList.remove('hidden');
       document.getElementById('joystick-zone').classList.remove('hidden');
+      updateMobileOrientationPrompt();
     }
 
     document.getElementById('btn-start-battle').addEventListener('click', () => {
@@ -4495,6 +4696,7 @@ console.log('Flow Elements 4v4 Authoritative Server berjalan di ws://localhost:8
       sfx.init();
       showGameHUD();
       initMatch();
+      requestMobileLandscape();
     });
 
     document.getElementById('btn-start-training').addEventListener('click', () => {
@@ -4502,18 +4704,27 @@ console.log('Flow Elements 4v4 Authoritative Server berjalan di ws://localhost:8
       sfx.init();
       showGameHUD();
       initMatch();
+      requestMobileLandscape();
       showSkillCallout('TRAINING ARENA');
     });
 
-    document.getElementById('btn-next-round').addEventListener('click', () => { showGameHUD(); initMatch(); });
+    document.getElementById('btn-next-round').addEventListener('click', () => {
+      showGameHUD();
+      initMatch();
+      requestMobileLandscape();
+    });
     document.getElementById('btn-change-elem-end').addEventListener('click', () => {
       document.getElementById('round-modal').classList.add('hidden');
       document.getElementById('round-modal').classList.remove('flex');
+      releaseMobileLandscape();
       document.getElementById('start-modal').classList.remove('hidden');
+      updateMobileOrientationPrompt();
     });
     document.getElementById('btn-menu').addEventListener('click', () => {
       releasePlayerControls();
+      releaseMobileLandscape();
       document.getElementById('start-modal').classList.remove('hidden');
+      updateMobileOrientationPrompt();
     });
     document.getElementById('btn-mute').addEventListener('click', (e) => {
       sfx.muted = !sfx.muted;
