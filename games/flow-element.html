@@ -1770,9 +1770,9 @@
 
     function spawnBurstParticles(pos, colorHex, count = 12, speed = 7, scale = 0.2, upward = 2.2, style = 'shard', direction = null) {
       const lowQuality = GAME_CONFIG.graphicsQuality === 'low';
-      const capacity = lowQuality ? 100 : MAX_PARTICLES;
+      const capacity = lowQuality ? 80 : MAX_PARTICLES;
       const finalCount = Math.min(
-        Math.max(1, Math.round(count * (lowQuality ? 0.35 : 1))),
+        Math.max(1, Math.round(count * (lowQuality ? 0.3 : 1))),
         capacity - particles.length
       );
       if (finalCount <= 0) return;
@@ -3281,11 +3281,9 @@
           const slots = ['E', 'R', 'F', 'G'];
           const readySlot = slots.find(s => f.skillCds[s] <= 0 && f.energy >= ELEMENTS[f.element].skills[s].energy);
           const lowQuality = GAME_CONFIG.graphicsQuality === 'low';
-          const skillChance = lowQuality ? 0.2 : 0.62;
-          const pendingAiSkills = lowQuality
-            ? fighters.filter(other => !other.isPlayer && other.castState).length
-            : 0;
-          if (readySlot && (!lowQuality || activeEffects.length + pendingAiSkills < 4) && Math.random() < skillChance) {
+          const skillChance = lowQuality ? 0.25 : 0.62;
+          const pendingAiSkill = lowQuality && fighters.some(other => !other.isPlayer && other.castState);
+          if (readySlot && (!lowQuality || (!pendingAiSkill && activeEffects.length === 0)) && Math.random() < skillChance) {
             startElementalSkill(f, readySlot, dir);
           }
         }
