@@ -144,3 +144,6 @@
 *.stl                filter=lfs diff=lfs merge=lfs -text
 *.nc                 filter=lfs diff=lfs merge=lfs -text
 *.mat                filter=lfs diff=lfs merge=lfs -text
+
+# Vercel must receive the video bytes, not a Git LFS pointer.
+public/fire-bg.mp4    -filter -diff -merge -text
