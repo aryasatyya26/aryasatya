@@ -677,19 +677,19 @@
 
 .intro-leaving .intro {
   opacity: 0;
-  transform: scale(1.06);
+  transform: translateY(-10px) scale(1.02);
   pointer-events: none;
   transition:
-    opacity 0.3s ease,
-    transform 0.3s cubic-bezier(0.2, 0.7, 0.2, 1);
+    opacity 0.9s ease,
+    transform 0.9s cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 
 .intro-returning .intro {
   opacity: 1;
   transform: scale(1);
   transition:
-    opacity 0.3s ease,
-    transform 0.3s cubic-bezier(0.2, 0.7, 0.2, 1);
+    opacity 0.75s ease,
+    transform 0.9s cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 
 @starting-style {
@@ -6168,12 +6168,11 @@ html.game-playing .app > :not(.game-overlay) * {
 .app.intro-visible.entry-transitioning .toast {
   visibility: visible;
   pointer-events: auto;
-  animation: entryUiReveal 0.3s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  animation: entryUiReveal 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }
 
 @keyframes entryUiReveal {
-  0%,
-  55% {
+  0% {
     opacity: 0;
   }
   100% {
