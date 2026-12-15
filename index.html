@@ -5,14 +5,87 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#05080c" />
-    <link rel="preload" href="/boxerOf.glb" as="fetch" fetchpriority="high" crossorigin />
+    <link rel="preload" href="/boxerOf.glb" as="fetch" fetchpriority="low" crossorigin />
     <link rel="icon" type="image/svg+xml" href="/an-mark.svg" />
     <title>ARYASATYA NARYAMA — Portfolio</title>
+    <style>
+      body { margin: 0; background: #080a0c; }
+      #root { min-height: 100vh; }
+      .boot-screen {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        align-content: start;
+        padding: clamp(38px, 7vh, 78px) clamp(26px, 8vw, 128px);
+        overflow: hidden;
+        color: #f1eee8;
+        background:
+          radial-gradient(ellipse at 68% 64%, rgba(80, 35, 18, 0.34), transparent 42%), #080a0c;
+        font-family: Georgia, "Times New Roman", serif;
+      }
+      .boot-screen__kicker,
+      .boot-screen__role {
+        margin: 0;
+        color: rgba(232, 232, 226, 0.54);
+        font-family: Arial, sans-serif;
+        font-size: 9px;
+        letter-spacing: 0.28em;
+        text-transform: uppercase;
+      }
+      .boot-screen__title {
+        margin: 28px 0 18px;
+        font-size: clamp(2.5rem, 7vw, 6rem);
+        font-weight: 400;
+        line-height: 0.82;
+        letter-spacing: -0.055em;
+        text-transform: uppercase;
+      }
+      .boot-screen__title span {
+        display: block;
+        margin: 0.12em 0 0 0.36em;
+        color: transparent;
+        -webkit-text-stroke: 1px rgba(231, 236, 235, 0.48);
+      }
+      .boot-screen__role {
+        max-width: 290px;
+        margin-top: 20px;
+        line-height: 1.8;
+      }
+      .boot-screen__loading {
+        width: min(220px, 34vw);
+        height: 2px;
+        margin-top: 28px;
+        overflow: hidden;
+        background: rgba(221, 231, 231, 0.16);
+      }
+      .boot-screen__loading span {
+        display: block;
+        width: 35%;
+        height: 100%;
+        background: linear-gradient(90deg, #c49a56, #f1d89e);
+        animation: boot-progress 1s ease-in-out infinite alternate;
+      }
+      @keyframes boot-progress {
+        to { transform: translateX(185%); }
+      }
+      @media (max-width: 680px) {
+        .boot-screen { padding: clamp(38px, 7vh, 58px) 7vw; }
+        .boot-screen__title { font-size: clamp(2.35rem, 11vw, 3.2rem); }
+        .boot-screen__role { max-width: 220px; margin-top: 14px; }
+      }
+    </style>
     <!-- figma:head-end -->
   </head>
   <body>
     <!-- figma:body-start -->
-    <div id="root"></div>
+    <div id="root">
+      <div class="boot-screen" role="status" aria-label="Loading portfolio">
+        <p class="boot-screen__kicker">Personal portfolio · 2026</p>
+        <h1 class="boot-screen__title">Aryasatya<span>Naryama</span></h1>
+        <p class="boot-screen__role">Data analyst · Web developer · Creative thinker</p>
+        <div class="boot-screen__loading" aria-hidden="true"><span></span></div>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
     <!-- figma:body-end -->
   </body>

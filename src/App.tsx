@@ -191,7 +191,7 @@ const journey = [
 
 const navItems = ["home", "about", "skills", "projects", "journey", "contact"];
 const HOME_WELCOME_DURATION = 600;
-const SCENE_TRANSITION_DURATION = 900;
+const SCENE_TRANSITION_DURATION = 600;
 const STORY_CAMERA_VIEWS = [
   { azimuth: 0, distance: 3.7, height: 1.38, targetX: -0.18, targetY: 0.72, fov: 27 },
   { azimuth: 34, distance: 4.35, height: 1.48, targetX: 0.18, targetY: 0.58, fov: 27 },
