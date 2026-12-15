@@ -210,6 +210,7 @@ const SECTION_CHARACTER_YAWS = [
   THREE.MathUtils.degToRad(8),
 ];
 const SECTION_CHARACTER_X = [-0.05, 0.42, -0.28, 0.58, -0.36, -0.18];
+const FIRE_BACKGROUND_URL = `${import.meta.env.BASE_URL}fire-bg.mp4`;
 
 function Icon({
   name,
@@ -354,7 +355,8 @@ const FireBackground = memo(function FireBackground({ enabled }: { enabled: bool
         loop
         muted
         playsInline
-        src="/fire-bg.mp4"
+        preload="auto"
+        src={FIRE_BACKGROUND_URL}
         className="w-full h-full object-cover opacity-85 mix-blend-screen"
       />
       <div className="absolute inset-0 bg-gradient-to-r from-[#0a0a0c]/90 via-[#0a0a0c]/50 to-transparent" />
