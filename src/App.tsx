@@ -190,10 +190,10 @@ const journey = [
 ];
 
 const navItems = ["home", "about", "skills", "projects", "journey", "contact"];
-const HOME_WELCOME_DURATION = 600;
-const SCENE_TRANSITION_DURATION = 600;
+const HOME_WELCOME_DURATION = 1300;
+const SCENE_TRANSITION_DURATION = 1200;
 const STORY_CAMERA_VIEWS = [
-  { azimuth: 0, distance: 3.7, height: 1.38, targetX: -0.18, targetY: 0.72, fov: 27 },
+  { azimuth: 0, distance: 3.35, height: 1.38, targetX: -0.18, targetY: 0.72, fov: 27 },
   { azimuth: 34, distance: 4.35, height: 1.48, targetX: 0.18, targetY: 0.58, fov: 27 },
   { azimuth: 78, distance: 4.55, height: 1.52, targetX: -0.08, targetY: 0.62, fov: 27 },
   { azimuth: 8, distance: 3.55, height: 1.62, targetX: 0.22, targetY: 0.68, fov: 26 },
@@ -210,8 +210,6 @@ const SECTION_CHARACTER_YAWS = [
   THREE.MathUtils.degToRad(8),
 ];
 const SECTION_CHARACTER_X = [-0.05, 0.42, -0.28, 0.58, -0.36, -0.18];
-const FIRE_BACKGROUND_URL = `${import.meta.env.BASE_URL}fire-bg.mp4`;
-
 function Icon({
   name,
   size = 18,
@@ -320,12 +318,19 @@ const FireBackground = memo(function FireBackground({
 }: {
   enabled: boolean;
 }) {
-  const videoRef = useRef<HTMLVideoElement>(null);
-
   useEffect(() => {
-    if (!enabled) return;
-    const video = videoRef.current;
-    if (!video) return;
+    const background = document.getElementById("fire-background");
+    const video = document.getElementById("fire-background-video");
+    if (!background || !(video instanceof HTMLVideoElement)) {
+      console.error("The persistent fire background element is missing.");
+      return;
+    }
+
+    background.hidden = !enabled;
+    if (!enabled) {
+      video.pause();
+      return;
+    }
 
     const resumePlayback = () => {
       if (document.visibilityState !== "visible" || !video.paused) return;
@@ -346,26 +351,7 @@ const FireBackground = memo(function FireBackground({
     };
   }, [enabled]);
 
-  if (!enabled) return null;
-
-  return (
-    <div
-      className="fire-background fixed inset-0 z-0 pointer-events-none overflow-hidden bg-[#0a0a0c]"
-      aria-hidden="true"
-    >
-      <video
-        ref={videoRef}
-        autoPlay
-        loop
-        muted
-        playsInline
-        preload="auto"
-        src={FIRE_BACKGROUND_URL}
-        className="w-full h-full object-cover opacity-85 mix-blend-screen"
-      />
-      <div className="absolute inset-0 bg-gradient-to-r from-[#0a0a0c]/90 via-[#0a0a0c]/50 to-transparent" />
-    </div>
-  );
+  return null;
 });
 
 const BirdCursor = memo(function BirdCursor() {
@@ -590,6 +576,7 @@ function PersistentCharacterWorld({
   renderFrameCounter: { current: number };
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const posterRef = useRef<HTMLImageElement>(null);
   const sectionStateRef = useRef({
     entered,
     introVisible,
@@ -601,7 +588,6 @@ function PersistentCharacterWorld({
   const beginEntryRef = useRef<() => void>(() => {});
   const entryStartProgressRef = useRef(0);
   const [loadState, setLoadState] = useState<"loading" | "ready" | "error">("loading");
-  const [loadProgress, setLoadProgress] = useState<number | null>(null);
   const [approachProgress, setApproachProgress] = useState(0);
   const [isEntering, setIsEntering] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
@@ -640,6 +626,8 @@ function PersistentCharacterWorld({
     let oneShotEndsAt = 0;
     let lastProgressUpdate = 0;
     let animationWeight = 0;
+    let entranceAnimationPlayed = false;
+    let modelFrameRendered = false;
     let previousFrameTime = performance.now();
     let qualitySampleStartedAt = previousFrameTime;
     let qualityFrameCount = 0;
@@ -918,12 +906,6 @@ function PersistentCharacterWorld({
         if (gltf.animations.length > 0) {
           mixer = new THREE.AnimationMixer(gltf.scene);
           const clip = gltf.animations[0];
-          clip.tracks = clip.tracks.filter(
-            (track) =>
-              !/^(?:mixamorig:(?:Left|Right)Hand(?:Thumb|Index|Middle|Ring|Pinky)|mixamorig:(?:Left|Right)(?:Toe|Foot|Leg|UpLeg))/.test(
-                track.name,
-              ),
-          );
           clip.resetDuration();
           clipDuration = clip.duration;
           action = mixer.clipAction(clip);
@@ -935,13 +917,8 @@ function PersistentCharacterWorld({
           idleHeadBaseY = idleHead.rotation.y;
           idleHeadBaseZ = idleHead.rotation.z;
         }
-        setLoadProgress(100);
-        settleModelLoad("ready");
       },
-      (event) => {
-        if (!active || !event.lengthComputable || event.total <= 0) return;
-        setLoadProgress(Math.min(99, Math.round((event.loaded / event.total) * 100)));
-      },
+      undefined,
       (error) => {
         if (!active) return;
         console.error("Unable to load public/boxerOf.glb.", error);
@@ -980,6 +957,7 @@ function PersistentCharacterWorld({
       if (state.returnTransition && !wasReturning) {
         returnStartedAt = now;
         entryStartedAt = null;
+        entranceAnimationPlayed = false;
         isEnteringRef.current = false;
         manualYaw = 0;
         dragging = false;
@@ -1006,8 +984,11 @@ function PersistentCharacterWorld({
         previousSectionIndex = state.sectionIndex;
       }
       const view = STORY_CAMERA_VIEWS[Math.min(state.sectionIndex, STORY_CAMERA_VIEWS.length - 1)];
+      const mobileZoom = state.sectionIndex === 0 ? 0.88 : 1.2;
       const mobileScale =
-        window.innerWidth <= 680 ? Math.max(1.16, (initialDistance * 1.2) / view.distance) : 1;
+        window.innerWidth <= 680
+          ? Math.max(1.16, (initialDistance * mobileZoom) / view.distance)
+          : 1;
       const angle = THREE.MathUtils.degToRad(view.azimuth);
       if (!state.entered && entryStartedAt === null) {
         desiredTarget.set(0, 0, 0);
@@ -1024,7 +1005,7 @@ function PersistentCharacterWorld({
       if (returnStartedAt !== null) {
         const duration = reducedMotion ? 300 : SCENE_TRANSITION_DURATION;
         const progress = Math.min(1, (now - returnStartedAt) / duration);
-        const eased = 1 - Math.pow(1 - progress, 3);
+        const eased = progress * progress * (3 - 2 * progress);
         entrancePosition.set(0, 0, initialDistance);
         entranceTarget.set(0, 0, 0);
         camera.position.lerpVectors(returnStartPosition, entrancePosition, eased);
@@ -1033,7 +1014,7 @@ function PersistentCharacterWorld({
       } else if (entryStartedAt !== null) {
         const duration = reducedMotion ? 300 : SCENE_TRANSITION_DURATION;
         const progress = Math.min(1, (now - entryStartedAt) / duration);
-        const eased = 1 - Math.pow(1 - progress, 3);
+        const eased = progress * progress * (3 - 2 * progress);
         camera.position.lerpVectors(entryStartPosition, desiredPosition, eased);
         cameraTarget.lerpVectors(entryStartTarget, desiredTarget, eased);
         if (now - lastProgressUpdate > 45 || progress === 1) {
@@ -1054,45 +1035,54 @@ function PersistentCharacterWorld({
       camera.lookAt(cameraTarget);
 
       if (model) {
+        const isHomeSection = state.sectionIndex === 0;
+        const repeatHomeAnimation = isHomeSection && !reducedMotion;
         const shouldAnimate =
-          (!state.entered && state.introVisible) ||
+          repeatHomeAnimation ||
+          (isHomeSection && !entranceAnimationPlayed) ||
           entryStartedAt !== null ||
           oneShotEndsAt > now;
         if (action && mixer) {
-          if (shouldAnimate && !action.isRunning()) {
+          const canStartAnimation =
+            shouldAnimate &&
+            (!isHomeSection || repeatHomeAnimation || !entranceAnimationPlayed);
+          if (canStartAnimation && !action.isRunning()) {
+            const playOnce = !repeatHomeAnimation;
             action.reset();
             action.enabled = true;
             action.paused = false;
-            action.setLoop(
-              oneShotEndsAt > now && state.sectionIndex === 0 ? THREE.LoopOnce : THREE.LoopRepeat,
-              oneShotEndsAt > now && state.sectionIndex === 0 ? 1 : Infinity,
-            );
-            action.clampWhenFinished = oneShotEndsAt > now && state.sectionIndex === 0;
+            action.setLoop(playOnce ? THREE.LoopOnce : THREE.LoopRepeat, playOnce ? 1 : Infinity);
+            action.clampWhenFinished = playOnce;
             action.play();
+            if (!modelFrameRendered) {
+              animationWeight = 1;
+              action.setEffectiveWeight(1);
+            }
+            if (isHomeSection) entranceAnimationPlayed = true;
           }
-          if (shouldAnimate || action.isRunning() || animationWeight > 0.005) {
-            const targetWeight = shouldAnimate ? 1 : 0;
-            const weightEase = 1 - Math.exp(-delta * (shouldAnimate ? 2.6 : 1.9));
+          if (action.isRunning() || animationWeight > 0.005) {
+            const targetWeight = shouldAnimate && action.isRunning() ? 1 : 0;
+            const weightEase = 1 - Math.exp(-delta * (targetWeight > 0 ? 2.6 : 1.9));
             animationWeight += (targetWeight - animationWeight) * weightEase;
             action.setEffectiveWeight(animationWeight);
-            if (!shouldAnimate && animationWeight < 0.005) {
+            if (animationWeight < 0.005 && (!shouldAnimate || !action.isRunning())) {
               action.stop();
               animationWeight = 0;
             } else {
-                action.setEffectiveTimeScale(
-                  SECTION_ANIMATION_SPEEDS[state.sectionIndex] ?? SECTION_ANIMATION_SPEEDS[0],
-                );
+              action.setEffectiveTimeScale(
+                SECTION_ANIMATION_SPEEDS[state.sectionIndex] ?? SECTION_ANIMATION_SPEEDS[0],
+              );
               mixer.update(delta);
             }
           }
         }
 
-        if (state.entered && !reducedMotion) {
-          const breath = Math.sin(now * 0.00145);
-          if (idleSpine) idleSpine.scale.y = 1 + breath * 0.006;
+        if (!reducedMotion) {
+          const breath = Math.sin(now * 0.0018);
+          if (idleSpine) idleSpine.scale.y = 1 + breath * 0.02;
           if (idleHead) {
-            idleHead.rotation.y = idleHeadBaseY + Math.sin(now * 0.00037) * 0.025;
-            idleHead.rotation.z = idleHeadBaseZ + Math.sin(now * 0.00029) * 0.012;
+            idleHead.rotation.y = idleHeadBaseY + Math.sin(now * 0.0008) * 0.065;
+            idleHead.rotation.z = idleHeadBaseZ + Math.sin(now * 0.0011) * 0.03;
           }
         }
 
@@ -1100,27 +1090,39 @@ function PersistentCharacterWorld({
           manualYaw = reducedMotion ? 0 : manualYaw * Math.exp(-delta * 1.25);
         }
         const sectionYaw = SECTION_CHARACTER_YAWS[state.sectionIndex] ?? 0;
+        const idleYaw = !reducedMotion && !dragging ? Math.sin(now * 0.0009) * 0.09 : 0;
         model.rotation.y = THREE.MathUtils.lerp(
           model.rotation.y,
-          sectionYaw + manualYaw,
+          sectionYaw + manualYaw + idleYaw,
           1 - Math.exp(-delta * (reducedMotion ? 12 : 2.4)),
         );
         const sectionPositionX = SECTION_CHARACTER_X[state.sectionIndex] ?? 0;
+        const idleShiftX =
+          !reducedMotion && !dragging ? Math.sin(now * 0.0012) * 0.045 : 0;
         model.position.x = THREE.MathUtils.lerp(
           model.position.x,
-          sectionPositionX,
+          sectionPositionX + idleShiftX,
           1 - Math.exp(-delta * (reducedMotion ? 12 : 1.8)),
         );
+        const idleBobAmplitude = reducedMotion
+          ? 0
+          : state.entered
+            ? state.sectionIndex === 0
+              ? 0.02
+              : 0.014
+            : 0.055;
         model.position.y =
           modelBaseY +
-          (state.entered && !reducedMotion
-            ? Math.sin(now * (state.sectionIndex === 0 ? 0.001 : 0.00082)) *
-              (state.sectionIndex === 0 ? 0.012 : 0.008)
-            : 0);
+          Math.sin(now * 0.0018) * idleBobAmplitude;
       }
 
       if (model) {
         renderer.render(scene, camera);
+        if (!modelFrameRendered) {
+          modelFrameRendered = true;
+          posterRef.current?.classList.add("is-ready");
+          settleModelLoad("ready");
+        }
         renderFrameCounter.current += 1;
       }
     };
@@ -1162,13 +1164,19 @@ function PersistentCharacterWorld({
   const beginEntry = () => beginEntryRef.current();
   const retryModel = () => {
     setLoadState("loading");
-    setLoadProgress(null);
     setApproachProgress(0);
     setRetryCount((count) => count + 1);
   };
 
   return (
     <div className="character-world" data-section={section}>
+      <img
+        ref={posterRef}
+        className={`character-world-poster${loadState === "ready" ? " is-ready" : ""}`}
+        src="/boxerOf-poster.png"
+        alt=""
+        aria-hidden="true"
+      />
       <canvas
         ref={canvasRef}
         className="character-world-canvas"
@@ -1185,7 +1193,6 @@ function PersistentCharacterWorld({
         >
           <IntroPanel
             loadState={loadState}
-            loadProgress={loadProgress}
             approachProgress={approachProgress}
             isEntering={isEntering}
             returnTransition={returnTransition}
@@ -1205,7 +1212,6 @@ function PersistentCharacterWorld({
 
 function IntroPanel({
   loadState,
-  loadProgress,
   approachProgress,
   isEntering,
   returnTransition,
@@ -1213,7 +1219,6 @@ function IntroPanel({
   onRetry,
 }: {
   loadState: "loading" | "ready" | "error";
-  loadProgress: number | null;
   approachProgress: number;
   isEntering: boolean;
   returnTransition: boolean;
@@ -1240,9 +1245,14 @@ function IntroPanel({
 
       <div className="intro-controls" aria-live="polite">
         {loadState === "error" ? (
-          <button className="intro-enter-button" onClick={onRetry}>
-            Let&apos;s fight
-          </button>
+          <>
+            <button className="intro-enter-button" onClick={onEnter} disabled={!canEnter}>
+              <span>Let&apos;s fight</span>
+            </button>
+            <button className="intro-retry-button" onClick={onRetry}>
+              Retry 3D model
+            </button>
+          </>
         ) : loadState === "ready" ? (
           <>
             {isEntering && (
@@ -1262,21 +1272,9 @@ function IntroPanel({
             </button>
           </>
         ) : (
-          <>
-            <div
-              className={`intro-progress${loadProgress === null ? " is-indeterminate" : ""}`}
-              role="progressbar"
-              aria-label="Loading 3D model"
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-valuenow={loadProgress ?? undefined}
-            >
-              <span style={loadProgress === null ? undefined : { width: `${loadProgress}%` }} />
-            </div>
-            <button className="intro-enter-button" onClick={onEnter} disabled={!canEnter}>
-              <span>Let&apos;s fight</span>
-            </button>
-          </>
+          <button className="intro-enter-button" onClick={onEnter} disabled={!canEnter}>
+            <span>Let&apos;s fight</span>
+          </button>
         )}
       </div>
     </div>
