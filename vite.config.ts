@@ -19,6 +19,7 @@ export default defineConfig(({ mode }) => {
         input: {
           main: path.resolve(__dirname, 'index.html'),
           knowledgeOdyssey: path.resolve(__dirname, 'knowledge-odyssey.html'),
+          flowElements: path.resolve(__dirname, 'games', 'flow-element.html'),
           eternalCombat: path.resolve(__dirname, 'games', 'eternal-combat.html'),
         },
       },
