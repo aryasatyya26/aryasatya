@@ -409,6 +409,7 @@
         <div class="mt-4 bg-black/45 rounded-2xl p-3 border border-white/10 text-[11px] text-stone-300 space-y-1">
           <div><strong>PC Controls:</strong> WASD Gerak • Mouse Orbit • Klik Kiri (LMB) 3-Hit Combo • Klik Kanan (RMB) Guard • E / R / F / G Jurus • Shift Jet Dash • Space Lompat • T Lock-On</div>
           <div><strong>Mobile Controls:</strong> Joystick Kiri Gerak • Geser Arena untuk Kamera • Tombol Aksi untuk Serang, Guard, Jurus, Lompat & Dash</div>
+          <div><strong>Training Arena:</strong> Lawan menjadi target pasif; pilih 4v4 Battle untuk pertarungan aktif.</div>
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-4">
@@ -3068,14 +3069,22 @@
 
     function releasePlayerControls() {
       Object.keys(keys).forEach((code) => { keys[code] = false; });
-      joyVec.x = 0;
-      joyVec.y = 0;
+      resetJoystick();
+      camTouchId = null;
       isDraggingCam = false;
-      if (player) player.blocking = false;
+      if (player) {
+        player.blocking = false;
+        player.vel.x = 0;
+        player.vel.z = 0;
+      }
       if (document.pointerLockElement === canvas && document.exitPointerLock) {
         document.exitPointerLock();
       }
     }
+    window.addEventListener('blur', releasePlayerControls);
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) releasePlayerControls();
+    });
 
     document.addEventListener('pointerlockchange', () => {
       if (document.pointerLockElement !== canvas) isDraggingCam = false;
@@ -3163,12 +3172,33 @@
       const dist = Math.hypot(dx, dy);
       if (dist > maxR) { dx = (dx / dist) * maxR; dy = (dy / dist) * maxR; }
       joyKnob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
-      joyVec.x = dx / maxR;
-      joyVec.y = dy / maxR;
+      const deadzone = 0.16;
+      const strength = dist <= maxR * deadzone
+        ? 0
+        : Math.min(1, (dist / maxR - deadzone) / (1 - deadzone));
+      joyVec.x = dist > 0 ? (dx / dist) * strength : 0;
+      joyVec.y = dist > 0 ? (dy / dist) * strength : 0;
+    }
+
+    function resetJoystick() {
+      joyTouchId = null;
+      joyVec.x = 0;
+      joyVec.y = 0;
+      joyKnob.style.transform = 'translate(-50%, -50%)';
+    }
+
+    function endJoystickTouch(e) {
+      for (const t of e.changedTouches) {
+        if (t.identifier === joyTouchId) {
+          resetJoystick();
+          break;
+        }
+      }
     }
 
     joyZone.addEventListener('touchstart', (e) => {
       e.preventDefault();
+      if (joyTouchId !== null || e.changedTouches.length === 0) return;
       joyTouchId = e.changedTouches[0].identifier;
       updateJoystick(e.changedTouches[0].clientX, e.changedTouches[0].clientY);
     }, { passive: false });
@@ -3178,20 +3208,8 @@
       for (const t of e.changedTouches) if (t.identifier === joyTouchId) updateJoystick(t.clientX, t.clientY);
     }, { passive: false });
 
-    joyZone.addEventListener('touchend', (e) => {
-      for (const t of e.changedTouches) {
-        if (t.identifier === joyTouchId) {
-          joyTouchId = null;
-          joyVec.x = 0; joyVec.y = 0;
-          joyKnob.style.transform = 'translate(-50%, -50%)';
-        }
-      }
-    });
-    joyZone.addEventListener('touchcancel', () => {
-      joyTouchId = null;
-      joyVec.x = 0; joyVec.y = 0;
-      joyKnob.style.transform = 'translate(-50%, -50%)';
-    });
+    joyZone.addEventListener('touchend', endJoystickTouch);
+    joyZone.addEventListener('touchcancel', endJoystickTouch);
 
     // HUD Button Click Listeners
     document.getElementById('btn-attack').addEventListener('click', () => { if (gameActive && player) performPrimaryCombo(player); });
@@ -3574,7 +3592,7 @@
           } else if (!countdownActive) {
             f.yaw = camYaw + Math.PI;
           }
-        } else if (gameActive) {
+        } else if (gameActive && !GAME_CONFIG.trainingMode) {
           updateAI(f, dt);
         }
 
