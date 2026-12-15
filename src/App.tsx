@@ -190,8 +190,8 @@ const journey = [
 ];
 
 const navItems = ["home", "about", "skills", "projects", "journey", "contact"];
-const HOME_WELCOME_DURATION = 500;
-const SCENE_TRANSITION_DURATION = 500;
+const HOME_WELCOME_DURATION = 300;
+const SCENE_TRANSITION_DURATION = 300;
 const STORY_CAMERA_VIEWS = [
   { azimuth: 0, distance: 3.7, height: 1.38, targetX: -0.18, targetY: 0.72, fov: 27 },
   { azimuth: 34, distance: 4.35, height: 1.48, targetX: 0.18, targetY: 0.58, fov: 27 },
@@ -1031,7 +1031,7 @@ function PersistentCharacterWorld({
       }
 
       if (returnStartedAt !== null) {
-        const duration = reducedMotion ? 700 : SCENE_TRANSITION_DURATION;
+        const duration = reducedMotion ? 300 : SCENE_TRANSITION_DURATION;
         const progress = Math.min(1, (now - returnStartedAt) / duration);
         const eased = 1 - Math.pow(1 - progress, 3);
         entrancePosition.set(0, 0, initialDistance);
@@ -1040,7 +1040,7 @@ function PersistentCharacterWorld({
         cameraTarget.lerpVectors(returnStartTarget, entranceTarget, eased);
         if (progress === 1) returnStartedAt = null;
       } else if (entryStartedAt !== null) {
-        const duration = reducedMotion ? 700 : SCENE_TRANSITION_DURATION;
+        const duration = reducedMotion ? 300 : SCENE_TRANSITION_DURATION;
         const progress = Math.min(1, (now - entryStartedAt) / duration);
         const eased = 1 - Math.pow(1 - progress, 3);
         camera.position.lerpVectors(entryStartPosition, desiredPosition, eased);
@@ -2263,7 +2263,7 @@ export default function App() {
       setEntryTransition(false);
       setIntroVisible(false);
     }, window.matchMedia("(prefers-reduced-motion: reduce)").matches
-      ? 700
+      ? 300
       : SCENE_TRANSITION_DURATION);
     return () => window.clearTimeout(timer);
   }, [entryTransition]);
@@ -2274,7 +2274,7 @@ export default function App() {
     const timer = window.setTimeout(
       () => setReturnTransition(false),
       window.matchMedia("(prefers-reduced-motion: reduce)").matches
-        ? 700
+        ? 300
         : SCENE_TRANSITION_DURATION,
     );
     return () => window.clearTimeout(timer);
