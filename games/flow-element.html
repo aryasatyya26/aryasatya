@@ -101,6 +101,19 @@
       box-shadow: 0 2px 5px rgba(0,0,0,0.85);
       white-space: nowrap;
     }
+    .skill-wheel-core { display: none; }
+    #skill-aim-line {
+      position: absolute; left: 50%; top: 50%; z-index: 1;
+      width: 0; height: 3px; border-radius: 99px;
+      background: linear-gradient(90deg, rgba(255,214,140,0.4), #fff0c2);
+      box-shadow: 0 0 8px rgba(255,190,80,0.9);
+      transform-origin: left center;
+      opacity: 0; pointer-events: none;
+    }
+    #skill-wheel .skill-wheel-button.skill-selected {
+      border-color: #fff0c2;
+      box-shadow: 0 0 0 3px rgba(255,190,80,0.3), 0 0 20px rgba(255,190,80,0.8);
+    }
 
     /* Crosshair & Target Lock */
     .crosshair {
@@ -160,6 +173,53 @@
       #action-hud > div {
         display: contents;
       }
+      #action-hud > #skill-wheel {
+        display: block;
+        position: fixed;
+        right: max(14px, env(safe-area-inset-right));
+        bottom: max(72px, calc(env(safe-area-inset-bottom) + 68px));
+        width: 164px;
+        height: 164px;
+        border: 1px solid rgba(255, 220, 160, 0.35);
+        border-radius: 9999px;
+        background: radial-gradient(circle, rgba(34, 27, 20, 0.68), rgba(0, 0, 0, 0.18) 68%, rgba(255, 206, 126, 0.12));
+        box-shadow: inset 0 0 24px rgba(255, 220, 160, 0.09), 0 5px 22px rgba(0,0,0,0.35);
+        pointer-events: none;
+      }
+      #action-hud > #skill-wheel .skill-wheel-core {
+        position: absolute;
+        left: 50%; top: 50%;
+        display: flex;
+        width: 58px; height: 58px;
+        align-items: center; justify-content: center;
+        transform: translate(-50%, -50%);
+        border: 1px solid rgba(255, 225, 175, 0.48);
+        border-radius: 9999px;
+        background: radial-gradient(circle at 35% 30%, rgba(70, 53, 32, 0.98), rgba(10, 8, 6, 0.98));
+        color: #ffe9bd;
+        font-size: 8px; font-weight: 900; letter-spacing: 0.06em;
+        text-align: center;
+        pointer-events: none;
+        z-index: 2;
+      }
+      #action-hud > #skill-wheel .skill-wheel-button {
+        position: absolute;
+        z-index: 3;
+        pointer-events: auto;
+        touch-action: none;
+        -webkit-tap-highlight-color: transparent;
+      }
+      #btn-skill-e { left: 50%; top: 0; transform: translateX(-50%); }
+      #btn-skill-r { right: 0; top: 50%; transform: translateY(-50%); }
+      #btn-skill-f { left: 50%; bottom: 0; transform: translateX(-50%); }
+      #btn-skill-g { left: 0; top: 50%; transform: translateY(-50%); }
+      #action-hud > #skill-wheel .ability-badge {
+        display: block;
+        bottom: -4px;
+        font-size: 7px;
+        padding: 0 4px;
+      }
+      #skill-aim-line { display: block; }
       #action-hud .ability-btn {
         width: 44px;
         height: 44px;
@@ -184,6 +244,10 @@
         left: max(12px, env(safe-area-inset-left));
         width: 96px;
         height: 96px;
+      }
+      #action-hud > #skill-wheel {
+        width: 152px;
+        height: 152px;
       }
     }
 
@@ -289,26 +353,28 @@
   <!-- Bottom-Right Circular Ability Controls (Commercial Layout + Mobile Touch) -->
   <div id="action-hud" class="fixed bottom-5 right-4 z-30 flex items-end gap-2.5 sm:gap-3 hidden">
     <!-- 4 Elemental Skills Arc (E, R, F, G Ultimate) -->
-    <div class="flex items-end gap-2 sm:gap-2.5">
-      <button id="btn-skill-e" class="ability-btn w-12 h-12 sm:w-14 sm:h-14 flex items-center justify-center cursor-pointer" title="Skill 1 (E)" aria-label="Skill E">
+    <div id="skill-wheel" class="flex items-end gap-2 sm:gap-2.5" aria-label="Swipe skill aiming wheel">
+      <div class="skill-wheel-core"><span id="skill-wheel-hint">DRAG SKILL</span></div>
+      <div id="skill-aim-line"></div>
+      <button id="btn-skill-e" data-skill-slot="E" class="skill-wheel-button ability-btn w-12 h-12 sm:w-14 sm:h-14 flex items-center justify-center cursor-pointer" title="Hold and drag to aim Skill E" aria-label="Hold and drag to aim Skill E">
         <div id="cd-e-overlay" class="absolute inset-0 rounded-full bg-black/75 flex items-center justify-center text-[11px] font-extrabold text-amber-200 hidden"></div>
         <span id="icon-skill-e" class="text-lg sm:text-xl">🔥</span>
         <span class="ability-badge">E</span>
       </button>
 
-      <button id="btn-skill-r" class="ability-btn w-12 h-12 sm:w-14 sm:h-14 flex items-center justify-center cursor-pointer" title="Skill 2 (R)" aria-label="Skill R">
+      <button id="btn-skill-r" data-skill-slot="R" class="skill-wheel-button ability-btn w-12 h-12 sm:w-14 sm:h-14 flex items-center justify-center cursor-pointer" title="Hold and drag to aim Skill R" aria-label="Hold and drag to aim Skill R">
         <div id="cd-r-overlay" class="absolute inset-0 rounded-full bg-black/75 flex items-center justify-center text-[11px] font-extrabold text-amber-200 hidden"></div>
         <span id="icon-skill-r" class="text-lg sm:text-xl">💥</span>
         <span class="ability-badge">R</span>
       </button>
 
-      <button id="btn-skill-f" class="ability-btn w-12 h-12 sm:w-14 sm:h-14 flex items-center justify-center cursor-pointer" title="Skill 3 (F)" aria-label="Skill F">
+      <button id="btn-skill-f" data-skill-slot="F" class="skill-wheel-button ability-btn w-12 h-12 sm:w-14 sm:h-14 flex items-center justify-center cursor-pointer" title="Hold and drag to aim Skill F" aria-label="Hold and drag to aim Skill F">
         <div id="cd-f-overlay" class="absolute inset-0 rounded-full bg-black/75 flex items-center justify-center text-[11px] font-extrabold text-amber-200 hidden"></div>
         <span id="icon-skill-f" class="text-lg sm:text-xl">🐉</span>
         <span class="ability-badge">F</span>
       </button>
 
-      <button id="btn-skill-g" class="ability-btn w-13 h-13 sm:w-15 sm:h-15 flex items-center justify-center cursor-pointer border-amber-300" title="Ultimate Skill (G)" aria-label="Ultimate skill">
+      <button id="btn-skill-g" data-skill-slot="G" class="skill-wheel-button ability-btn w-13 h-13 sm:w-15 sm:h-15 flex items-center justify-center cursor-pointer border-amber-300" title="Hold and drag to aim Ultimate Skill G" aria-label="Hold and drag to aim Ultimate Skill G">
         <div id="cd-g-overlay" class="absolute inset-0 rounded-full bg-black/75 flex items-center justify-center text-[11px] font-extrabold text-amber-200 hidden"></div>
         <span id="icon-skill-g" class="text-xl sm:text-2xl">☄️</span>
         <span class="ability-badge">G ULT</span>
@@ -3070,6 +3136,7 @@
     function releasePlayerControls() {
       Object.keys(keys).forEach((code) => { keys[code] = false; });
       resetJoystick();
+      resetMobileSkillAim();
       camTouchId = null;
       isDraggingCam = false;
       if (player) {
@@ -3161,6 +3228,86 @@
     const joyZone = document.getElementById('joystick-zone');
     const joyKnob = document.getElementById('joystick-knob');
     let joyTouchId = null;
+    const skillWheel = document.getElementById('skill-wheel');
+    const skillAimLine = document.getElementById('skill-aim-line');
+    const skillWheelHint = document.getElementById('skill-wheel-hint');
+    const skillAimForward = new THREE.Vector3();
+    const skillAimRight = new THREE.Vector3();
+    let skillPointerId = null;
+    let skillPointerSlot = null;
+    let skillPointerStartX = 0;
+    let skillPointerStartY = 0;
+    let skillPointerX = 0;
+    let skillPointerY = 0;
+
+    function isMobileSkillLayout() {
+      return window.matchMedia('(pointer: coarse), (max-width: 680px)').matches;
+    }
+
+    function resetMobileSkillAim() {
+      skillPointerId = null;
+      skillPointerSlot = null;
+      skillAimLine.style.width = '0px';
+      skillAimLine.style.opacity = '0';
+      skillWheelHint.textContent = 'DRAG SKILL';
+      skillWheel.querySelectorAll('.skill-selected').forEach(button => button.classList.remove('skill-selected'));
+    }
+
+    function updateMobileSkillAim(clientX, clientY) {
+      skillPointerX = clientX;
+      skillPointerY = clientY;
+      const dx = skillPointerX - skillPointerStartX;
+      const dy = skillPointerY - skillPointerStartY;
+      const distance = Math.hypot(dx, dy);
+      skillAimLine.style.width = `${Math.min(distance, 58)}px`;
+      skillAimLine.style.transform = `rotate(${Math.atan2(dy, dx)}rad)`;
+      skillAimLine.style.opacity = distance >= 12 ? '1' : '0';
+    }
+
+    function beginMobileSkillAim(e) {
+      if (!isMobileSkillLayout()) return;
+      e.preventDefault();
+      if (!gameActive || !player || !player.alive || countdownActive || skillPointerId !== null) return;
+      skillPointerId = e.pointerId;
+      skillPointerSlot = e.currentTarget.dataset.skillSlot;
+      skillPointerStartX = e.clientX;
+      skillPointerStartY = e.clientY;
+      skillPointerX = e.clientX;
+      skillPointerY = e.clientY;
+      e.currentTarget.classList.add('skill-selected');
+      skillWheelHint.textContent = `${skillPointerSlot} • AIM`;
+    }
+
+    function finishMobileSkillAim(e, cancelled) {
+      if (e.pointerId !== skillPointerId) return;
+      e.preventDefault();
+      const dx = skillPointerX - skillPointerStartX;
+      const dy = skillPointerY - skillPointerStartY;
+      const distance = Math.hypot(dx, dy);
+      if (!cancelled && distance >= 18 && gameActive && player && player.alive) {
+        const direction = skillAimForward
+          .set(-Math.sin(camYaw), 0, -Math.cos(camYaw))
+          .multiplyScalar(-dy / distance)
+          .addScaledVector(
+            skillAimRight.set(Math.cos(camYaw), 0, -Math.sin(camYaw)),
+            dx / distance
+          )
+          .normalize();
+        startElementalSkill(player, skillPointerSlot, direction.clone());
+      }
+      resetMobileSkillAim();
+    }
+
+    skillWheel.querySelectorAll('[data-skill-slot]').forEach(button => {
+      button.addEventListener('pointerdown', beginMobileSkillAim);
+    });
+    window.addEventListener('pointermove', (e) => {
+      if (e.pointerId !== skillPointerId) return;
+      e.preventDefault();
+      updateMobileSkillAim(e.clientX, e.clientY);
+    }, { passive: false });
+    window.addEventListener('pointerup', (e) => finishMobileSkillAim(e, false));
+    window.addEventListener('pointercancel', (e) => finishMobileSkillAim(e, true));
 
     function updateJoystick(clientX, clientY) {
       const rect = joyZone.getBoundingClientRect();
@@ -3213,10 +3360,10 @@
 
     // HUD Button Click Listeners
     document.getElementById('btn-attack').addEventListener('click', () => { if (gameActive && player) performPrimaryCombo(player); });
-    document.getElementById('btn-skill-e').addEventListener('click', () => { if (gameActive && player) startElementalSkill(player, 'E'); });
-    document.getElementById('btn-skill-r').addEventListener('click', () => { if (gameActive && player) startElementalSkill(player, 'R'); });
-    document.getElementById('btn-skill-f').addEventListener('click', () => { if (gameActive && player) startElementalSkill(player, 'F'); });
-    document.getElementById('btn-skill-g').addEventListener('click', () => { if (gameActive && player) startElementalSkill(player, 'G'); });
+    document.getElementById('btn-skill-e').addEventListener('click', () => { if (!isMobileSkillLayout() && gameActive && player) startElementalSkill(player, 'E'); });
+    document.getElementById('btn-skill-r').addEventListener('click', () => { if (!isMobileSkillLayout() && gameActive && player) startElementalSkill(player, 'R'); });
+    document.getElementById('btn-skill-f').addEventListener('click', () => { if (!isMobileSkillLayout() && gameActive && player) startElementalSkill(player, 'F'); });
+    document.getElementById('btn-skill-g').addEventListener('click', () => { if (!isMobileSkillLayout() && gameActive && player) startElementalSkill(player, 'G'); });
     document.getElementById('btn-dash').addEventListener('click', () => { if (gameActive && player) performDash(player, getPlayerMoveInput()); });
     document.getElementById('btn-jump').addEventListener('click', () => {
       if (gameActive && player && player.grounded) { player.vel.y = 9.0; player.grounded = false; }
