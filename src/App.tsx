@@ -683,17 +683,6 @@ function PersistentCharacterWorld({
     const rimLight = new THREE.DirectionalLight(0x779bb3, 2.5);
     rimLight.position.set(-4, 2, -3);
     scene.add(rimLight);
-    const stageRing = new THREE.Mesh(
-      new THREE.TorusGeometry(1.38, 0.008, 5, 96),
-      new THREE.MeshBasicMaterial({
-        color: 0xc49a56,
-        transparent: true,
-        opacity: 0.38,
-      }),
-    );
-    stageRing.rotation.x = Math.PI / 2;
-    stageRing.position.y = -1.58;
-    scene.add(stageRing);
 
     try {
       renderer = new THREE.WebGLRenderer({
@@ -712,8 +701,6 @@ function PersistentCharacterWorld({
       settleModelLoad("error");
       return () => {
         active = false;
-        stageRing.geometry.dispose();
-        (stageRing.material as THREE.Material).dispose();
       };
     }
 
@@ -900,7 +887,6 @@ function PersistentCharacterWorld({
         model.position.sub(normalizedCenter);
         modelBaseY = model.position.y;
         scene.add(model);
-        stageRing.position.y = bounds.min.y * scale - normalizedCenter.y + 0.02;
         resize();
 
         if (gltf.animations.length > 0) {
@@ -1155,8 +1141,6 @@ function PersistentCharacterWorld({
       window.removeEventListener("pointerup", onPointerUp);
       window.removeEventListener("pointercancel", onPointerCancel);
       if (model) disposeThreeObject(model);
-      stageRing.geometry.dispose();
-      stageRing.material.dispose();
       renderer.dispose();
     };
   }, [retryCount]);
@@ -1225,7 +1209,7 @@ function IntroPanel({
   onEnter: () => void;
   onRetry: () => void;
 }) {
-  const canEnter = !isEntering && !returnTransition;
+  const canEnter = loadState !== "loading" && !isEntering && !returnTransition;
 
   return (
     <div className={`intro${isEntering ? " is-entering" : ""}`} role="dialog" aria-label="Portfolio entrance">
@@ -1237,11 +1221,6 @@ function IntroPanel({
         </h1>
         <p className="intro-title">Data analyst · Web developer · Creative thinker</p>
       </div>
-
-      <p className="intro-model-note">
-        <span>One character · persistent 3D world</span>
-        <strong>boxerOf.glb</strong>
-      </p>
 
       <div className="intro-controls" aria-live="polite">
         {loadState === "error" ? (
@@ -1465,11 +1444,6 @@ function Intro({ onEnter }: { onEnter: () => void }) {
         </h1>
         <p className="intro-title">Data analyst · Web developer · Creative thinker</p>
       </div>
-
-      <p className="intro-model-note">
-        <span>3D character preview</span>
-        <strong>boxerOf.glb</strong>
-      </p>
 
       <div className="intro-controls" aria-live="polite">
         <p className="intro-status">

@@ -1354,11 +1354,7 @@
 
 .intro::before {
   z-index: 1;
-  background:
-    linear-gradient(rgba(255, 255, 255, 0.018) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.018) 1px, transparent 1px),
-    radial-gradient(circle at center, transparent 0 35%, rgba(0, 0, 0, 0.66) 100%);
-  background-size: 80px 80px, 80px 80px, 100% 100%;
+  background: radial-gradient(circle at center, transparent 0 35%, rgba(0, 0, 0, 0.66) 100%);
   mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.72), transparent 88%);
   pointer-events: none;
 }
@@ -1413,28 +1409,6 @@
 .intro-copy h1,
 .intro-copy .intro-title {
   animation: none;
-}
-
-.intro-model-note {
-  position: absolute;
-  z-index: 2;
-  bottom: clamp(44px, 9vh, 92px);
-  left: clamp(26px, 8vw, 128px);
-  display: grid;
-  gap: 7px;
-  margin: 0;
-  color: rgba(231, 235, 232, 0.46);
-  font-size: 8px;
-  letter-spacing: 0.2em;
-  text-align: left;
-  text-transform: uppercase;
-}
-
-.intro-model-note strong {
-  color: rgba(241, 216, 158, 0.78);
-  font-size: 9px;
-  font-weight: 400;
-  letter-spacing: 0.12em;
 }
 
 .intro-controls {
@@ -1608,11 +1582,6 @@
     max-width: 230px;
     margin-top: 16px;
     font-size: 8px;
-  }
-
-  .intro-model-note {
-    bottom: 20vh;
-    left: 7vw;
   }
 
   .intro-controls {
@@ -6277,15 +6246,6 @@ html.game-playing .app > :not(.game-overlay) * {
   font-size: clamp(2.7rem, 6.5vw, 6rem);
 }
 
-.intro-model-note {
-  max-width: 260px;
-  line-height: 1.7;
-  right: clamp(26px, 8vw, 128px);
-  left: auto;
-  justify-items: end;
-  text-align: right;
-}
-
 .intro-controls {
   top: clamp(150px, 20vh, 220px);
   right: clamp(38px, 9vw, 150px);
@@ -6754,15 +6714,6 @@ html.cinematic-scroll .contact form {
   .intro-copy .intro-title {
     max-width: 220px;
     margin-top: 14px;
-  }
-
-  .intro-model-note {
-    bottom: clamp(150px, 23vh, 184px);
-    right: 7vw;
-    left: auto;
-    max-width: 180px;
-    font-size: 7px;
-    line-height: 1.55;
   }
 
   .intro-controls {
