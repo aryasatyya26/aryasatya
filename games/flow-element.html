@@ -40,9 +40,10 @@
     }
     .nameplate {
       position: absolute;
+      left: 0; top: 0;
       transform: translate(-50%, -100%);
       display: flex; flex-direction: column; align-items: center;
-      will-change: left, top;
+      will-change: transform;
     }
     .dmg-popup {
       position: absolute;
@@ -409,7 +410,6 @@
         <div class="mt-4 bg-black/45 rounded-2xl p-3 border border-white/10 text-[11px] text-stone-300 space-y-1">
           <div><strong>PC Controls:</strong> WASD Gerak • Mouse Orbit • Klik Kiri (LMB) 3-Hit Combo • Klik Kanan (RMB) Guard • E / R / F / G Jurus • Shift Jet Dash • Space Lompat • T Lock-On</div>
           <div><strong>Mobile Controls:</strong> Joystick Kiri Gerak • Geser Arena untuk Kamera • Tombol Aksi untuk Serang, Guard, Jurus, Lompat & Dash</div>
-          <div><strong>Training Arena:</strong> Lawan menjadi target pasif; pilih 4v4 Battle untuk pertarungan aktif.</div>
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-4">
@@ -789,7 +789,7 @@
     const graphicsPresets = {
       high: { pixelRatio: 1.35, shadowMapSize: 2048, shadows: true },
       medium: { pixelRatio: 0.85, shadowMapSize: 1024, shadows: false },
-      low: { pixelRatio: 0.65, shadowMapSize: 512, shadows: false }
+      low: { pixelRatio: 0.55, shadowMapSize: 512, shadows: false }
     };
 
     function applyGraphicsQuality(quality) {
@@ -1770,9 +1770,9 @@
 
     function spawnBurstParticles(pos, colorHex, count = 12, speed = 7, scale = 0.2, upward = 2.2, style = 'shard', direction = null) {
       const lowQuality = GAME_CONFIG.graphicsQuality === 'low';
-      const capacity = lowQuality ? 260 : MAX_PARTICLES;
+      const capacity = lowQuality ? 100 : MAX_PARTICLES;
       const finalCount = Math.min(
-        Math.max(1, Math.round(count * (lowQuality ? 0.55 : 1))),
+        Math.max(1, Math.round(count * (lowQuality ? 0.35 : 1))),
         capacity - particles.length
       );
       if (finalCount <= 0) return;
@@ -1813,7 +1813,7 @@
 
     function spawnGroundShockwave(pos, color, maxScale, duration = 0.38) {
       const activeShockwaves = activeEffects.reduce((count, effect) => count + (effect.type === 'shockwave' ? 1 : 0), 0);
-      const shockwaveLimit = GAME_CONFIG.graphicsQuality === 'low' ? 5 : 10;
+      const shockwaveLimit = GAME_CONFIG.graphicsQuality === 'low' ? 2 : 10;
       if (activeShockwaves >= shockwaveLimit) return;
       const mesh = new THREE.Mesh(
         new THREE.RingGeometry(0.28, 0.55, 28),
@@ -3280,7 +3280,12 @@
         if (dist < 28 && !f.castState) {
           const slots = ['E', 'R', 'F', 'G'];
           const readySlot = slots.find(s => f.skillCds[s] <= 0 && f.energy >= ELEMENTS[f.element].skills[s].energy);
-          if (readySlot && Math.random() < 0.62) {
+          const lowQuality = GAME_CONFIG.graphicsQuality === 'low';
+          const skillChance = lowQuality ? 0.2 : 0.62;
+          const pendingAiSkills = lowQuality
+            ? fighters.filter(other => !other.isPlayer && other.castState).length
+            : 0;
+          if (readySlot && (!lowQuality || activeEffects.length + pendingAiSkills < 4) && Math.random() < skillChance) {
             startElementalSkill(f, readySlot, dir);
           }
         }
@@ -3297,7 +3302,7 @@
       f.vel.z = THREE.MathUtils.lerp(f.vel.z, move.z * speed, dt * 6);
       f.yaw = Math.atan2(dir.x, dir.z);
 
-      if (dist < 30 && f.attackCd <= 0 && !f.castState) {
+      if (dist < 30 && f.attackCd <= 0 && !f.castState && (GAME_CONFIG.graphicsQuality !== 'low' || projectiles.length < 8)) {
         const spread = dir.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), (Math.random() - 0.5) * 0.12);
         performPrimaryCombo(f, spread);
       }
@@ -3592,7 +3597,7 @@
           } else if (!countdownActive) {
             f.yaw = camYaw + Math.PI;
           }
-        } else if (gameActive && !GAME_CONFIG.trainingMode) {
+        } else if (gameActive) {
           updateAI(f, dt);
         }
 
@@ -3986,29 +3991,37 @@
     // =========================================================================
     // 11. THIRD-PERSON CINEMATIC CAMERA & HUD PROJECTION
     // =========================================================================
+    const hudFocus = new THREE.Vector3();
+    const hudRightOffset = new THREE.Vector3();
+    const hudCameraOffset = new THREE.Vector3();
+    const hudDesiredCameraPosition = new THREE.Vector3();
+    const hudTargetDirection = new THREE.Vector3();
+    const hudProjectedPosition = new THREE.Vector3();
+
     function updateCameraAndHUD(dt) {
       if (lockedTarget && (!lockedTarget.alive || lockedTarget.pos.distanceTo(player.pos) > 48)) {
         lockedTarget = null;
       }
       if (lockedTarget && player) {
-        const toTarget = lockedTarget.pos.clone().sub(player.pos);
+        const toTarget = hudTargetDirection.copy(lockedTarget.pos).sub(player.pos);
         const desiredYaw = Math.atan2(-toTarget.x, -toTarget.z);
         camYaw = THREE.MathUtils.lerp(camYaw, desiredYaw, dt * 6);
       }
 
       if (player) {
-        const focus = player.pos.clone().add(new THREE.Vector3(0, BASE_CAM_HEIGHT, 0));
-        const rightOffset = new THREE.Vector3(Math.cos(camYaw), 0, -Math.sin(camYaw)).multiplyScalar(0.88);
+        const focus = hudFocus.copy(player.pos);
+        focus.y += BASE_CAM_HEIGHT;
+        const rightOffset = hudRightOffset.set(Math.cos(camYaw), 0, -Math.sin(camYaw)).multiplyScalar(0.88);
         focus.add(rightOffset);
 
         const dist = BASE_CAM_DIST + camZoomOffset;
-        const offset = new THREE.Vector3(
+        const offset = hudCameraOffset.set(
           Math.sin(camYaw) * Math.cos(camPitch) * dist,
           Math.sin(camPitch) * dist,
           Math.cos(camYaw) * Math.cos(camPitch) * dist
         );
 
-        const desiredCamPos = focus.clone().add(offset);
+        const desiredCamPos = hudDesiredCameraPosition.copy(focus).add(offset);
         const minCamY = getTerrainHeight(desiredCamPos.x, desiredCamPos.z) + 1.05;
         if (desiredCamPos.y < minCamY) desiredCamPos.y = minCamY;
 
@@ -4052,13 +4065,15 @@
       // Project 3D Overhead Healthbars & Status Badges
       for (const f of fighters) {
         if (!f.alive || f.isPlayer) { f.plate.style.display = 'none'; continue; }
-        const headPos = f.pos.clone().add(new THREE.Vector3(0, 2.55, 0));
+        const headPos = hudProjectedPosition.copy(f.pos);
+        headPos.y += 2.55;
         headPos.project(camera);
         if (headPos.z > 1) { f.plate.style.display = 'none'; continue; }
 
         f.plate.style.display = 'flex';
-        f.plate.style.left = `${(headPos.x * 0.5 + 0.5) * window.innerWidth}px`;
-        f.plate.style.top = `${(-headPos.y * 0.5 + 0.5) * window.innerHeight}px`;
+        const screenX = (headPos.x * 0.5 + 0.5) * window.innerWidth;
+        const screenY = (-headPos.y * 0.5 + 0.5) * window.innerHeight;
+        f.plate.style.transform = `translate3d(${screenX}px, ${screenY}px, 0) translate(-50%, -100%)`;
         f.hpFill.style.width = `${(f.hp / f.maxHp) * 100}%`;
 
         if (f.status) {
