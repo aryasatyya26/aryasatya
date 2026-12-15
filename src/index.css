@@ -1453,20 +1453,14 @@
 }
 
 .intro-enter-button {
-  position: relative;
   display: flex;
   min-width: 220px;
   min-height: 68px;
   align-items: center;
   justify-content: center;
-  overflow: hidden;
   padding: 18px 20px;
-  border: 1px solid rgba(255, 188, 74, 0.82);
-  background:
-    linear-gradient(135deg, rgba(255, 196, 86, 0.12), transparent 38%),
-    linear-gradient(315deg, rgba(224, 56, 25, 0.16), transparent 42%),
-    rgba(24, 8, 5, 0.82);
-  clip-path: polygon(10px 0, calc(100% - 10px) 0, 100% 10px, 100% calc(100% - 10px), calc(100% - 10px) 100%, 10px 100%, 0 calc(100% - 10px), 0 10px);
+  border: 0;
+  background: transparent;
   color: #fff1c7;
   font-family: "Italiana", serif;
   font-size: 21px;
@@ -1476,54 +1470,18 @@
   text-shadow:
     0 0 8px rgba(255, 196, 86, 0.92),
     0 0 22px rgba(242, 86, 30, 0.62);
-  box-shadow:
-    inset 0 0 18px rgba(255, 126, 42, 0.16),
-    0 0 12px rgba(255, 120, 42, 0.24),
-    0 18px 48px rgba(0, 0, 0, 0.38);
-  backdrop-filter: blur(8px);
   transition:
     color 0.25s ease,
-    border-color 0.25s ease,
-    background 0.25s ease,
-    box-shadow 0.25s ease,
+    text-shadow 0.25s ease,
     transform 0.25s ease;
 }
 
-.intro-enter-button::before,
-.intro-enter-button::after {
-  content: "";
-  position: absolute;
-  pointer-events: none;
-}
-
-.intro-enter-button::before {
-  inset: 5px;
-  border: 1px solid rgba(255, 206, 112, 0.28);
-  clip-path: inherit;
-}
-
-.intro-enter-button::after {
-  width: 70%;
-  height: 180%;
-  left: -90%;
-  top: -40%;
-  background: linear-gradient(90deg, transparent, rgba(255, 238, 180, 0.24), transparent);
-  transform: rotate(18deg);
-  animation: introFightSweep 3.2s ease-in-out infinite;
-}
-
 .intro-enter-button:hover {
-  border-color: #ffedaf;
   color: #fff7dc;
-  background:
-    linear-gradient(135deg, rgba(255, 196, 86, 0.18), transparent 38%),
-    linear-gradient(315deg, rgba(224, 56, 25, 0.24), transparent 42%),
-    rgba(43, 10, 5, 0.88);
-  box-shadow:
-    inset 0 0 24px rgba(255, 126, 42, 0.24),
-    0 0 22px rgba(255, 120, 42, 0.48),
-    0 0 58px rgba(224, 56, 25, 0.24);
-  transform: translateY(-3px) scale(1.015);
+  text-shadow:
+    0 0 10px rgba(255, 196, 86, 1),
+    0 0 26px rgba(242, 86, 30, 0.78);
+  transform: translateY(-2px);
 }
 
 .intro-enter-button:disabled {
@@ -1546,17 +1504,6 @@
 .intro.is-entering .intro-scene {
   filter: brightness(1.12);
   transition: filter 1.2s ease;
-}
-
-@keyframes introFightSweep {
-  0%,
-  18% {
-    left: -90%;
-  }
-  62%,
-  100% {
-    left: 130%;
-  }
 }
 
 @keyframes introProgressIndeterminate {
