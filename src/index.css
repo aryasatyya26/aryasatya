@@ -7230,4 +7230,12 @@ html.cinematic-scroll main > section[id].scene-active {
         )
         border-box;
   }
+
+  html.cinematic-scroll #fire-background,
+  html.cinematic-scroll .character-world {
+    top: 0;
+    bottom: auto;
+    height: 100vh;
+    height: 100lvh;
+  }
 }
