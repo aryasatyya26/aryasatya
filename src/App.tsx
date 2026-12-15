@@ -190,8 +190,8 @@ const journey = [
 ];
 
 const navItems = ["home", "about", "skills", "projects", "journey", "contact"];
-const HOME_WELCOME_DURATION = 1400;
-const SCENE_TRANSITION_DURATION = 1600;
+const HOME_WELCOME_DURATION = 900;
+const SCENE_TRANSITION_DURATION = 850;
 const STORY_CAMERA_VIEWS = [
   { azimuth: 0, distance: 3.7, height: 1.38, targetX: -0.18, targetY: 0.72, fov: 27 },
   { azimuth: 34, distance: 4.35, height: 1.48, targetX: 0.18, targetY: 0.58, fov: 27 },
@@ -1015,7 +1015,8 @@ function PersistentCharacterWorld({
         previousSectionIndex = state.sectionIndex;
       }
       const view = STORY_CAMERA_VIEWS[Math.min(state.sectionIndex, STORY_CAMERA_VIEWS.length - 1)];
-      const mobileScale = window.innerWidth <= 680 ? 1.16 : 1;
+      const mobileScale =
+        window.innerWidth <= 680 ? Math.max(1.16, (initialDistance * 0.9) / view.distance) : 1;
       const angle = THREE.MathUtils.degToRad(view.azimuth);
       if (!state.entered && entryStartedAt === null) {
         desiredTarget.set(0, 0, 0);
