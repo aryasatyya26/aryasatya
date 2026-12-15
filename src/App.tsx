@@ -190,8 +190,8 @@ const journey = [
 ];
 
 const navItems = ["home", "about", "skills", "projects", "journey", "contact"];
-const HOME_WELCOME_DURATION = 2400;
-const SCENE_TRANSITION_DURATION = 2600;
+const HOME_WELCOME_DURATION = 1400;
+const SCENE_TRANSITION_DURATION = 1600;
 const STORY_CAMERA_VIEWS = [
   { azimuth: 0, distance: 3.7, height: 1.38, targetX: -0.18, targetY: 0.72, fov: 27 },
   { azimuth: 34, distance: 4.35, height: 1.48, targetX: 0.18, targetY: 0.58, fov: 27 },
@@ -315,11 +315,17 @@ function Bird({ className = "" }: { className?: string }) {
   );
 }
 
-const FireBackground = memo(function FireBackground({ enabled }: { enabled: boolean }) {
+const FireBackground = memo(function FireBackground({
+  enabled,
+  ready,
+}: {
+  enabled: boolean;
+  ready: boolean;
+}) {
   const videoRef = useRef<HTMLVideoElement>(null);
 
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled || !ready) return;
     const video = videoRef.current;
     if (!video) return;
 
@@ -346,17 +352,17 @@ const FireBackground = memo(function FireBackground({ enabled }: { enabled: bool
 
   return (
     <div
-      className="fixed inset-0 z-0 pointer-events-none overflow-hidden bg-[#0a0a0c]"
+      className="fire-background fixed inset-0 z-0 pointer-events-none overflow-hidden bg-[#0a0a0c]"
       aria-hidden="true"
     >
       <video
         ref={videoRef}
-        autoPlay
+        autoPlay={ready}
         loop
         muted
         playsInline
-        preload="auto"
-        src={FIRE_BACKGROUND_URL}
+        preload={ready ? "auto" : "none"}
+        src={ready ? FIRE_BACKGROUND_URL : undefined}
         className="w-full h-full object-cover opacity-85 mix-blend-screen"
       />
       <div className="absolute inset-0 bg-gradient-to-r from-[#0a0a0c]/90 via-[#0a0a0c]/50 to-transparent" />
@@ -571,6 +577,7 @@ function PersistentCharacterWorld({
   sectionIndex,
   activeSectionRef,
   onEnter,
+  onModelLoadSettled,
   suspended,
   renderFrameCounter,
 }: {
@@ -582,6 +589,7 @@ function PersistentCharacterWorld({
   sectionIndex: number;
   activeSectionRef: { current: string };
   onEnter: () => void;
+  onModelLoadSettled: () => void;
   suspended: boolean;
   renderFrameCounter: { current: number };
 }) {
@@ -618,6 +626,7 @@ function PersistentCharacterWorld({
     if (!canvas) return;
 
     let active = true;
+    let modelLoadSettled = false;
     let frame = 0;
     let renderer: THREE.WebGLRenderer;
     let model: THREE.Group | null = null;
@@ -638,7 +647,6 @@ function PersistentCharacterWorld({
     let lastProgressUpdate = 0;
     let animationWeight = 0;
     let previousFrameTime = performance.now();
-    const renderFrameInterval = 1000 / 60;
     let qualitySampleStartedAt = previousFrameTime;
     let qualityFrameCount = 0;
     let qualityFrameDuration = 0;
@@ -671,6 +679,7 @@ function PersistentCharacterWorld({
     const isLowPowerDevice =
       navigator.hardwareConcurrency <= 4 ||
       (typeof deviceMemory === "number" && deviceMemory <= 4);
+    const renderFrameInterval = 1000 / (isLowPowerDevice ? 30 : 60);
     const pixelRatioCap = isLowPowerDevice
       ? 0.68
       : window.innerWidth <= 680
@@ -678,6 +687,13 @@ function PersistentCharacterWorld({
         : 0.85;
     const initialPixelRatio = Math.min(window.devicePixelRatio || 1, pixelRatioCap);
     const minPixelRatio = Math.min(initialPixelRatio, 0.55);
+    const settleModelLoad = (state: "ready" | "error") => {
+      if (!active) return;
+      setLoadState(state);
+      if (modelLoadSettled) return;
+      modelLoadSettled = true;
+      onModelLoadSettled();
+    };
 
     const hemisphereLight = new THREE.HemisphereLight(0xc9d9e3, 0x1b1110, 1.8);
     scene.add(hemisphereLight);
@@ -713,7 +729,7 @@ function PersistentCharacterWorld({
       renderer.setClearColor(0x000000, 0);
     } catch (error) {
       console.error("Unable to initialize the persistent 3D scene.", error);
-      setLoadState("error");
+      settleModelLoad("error");
       return () => {
         active = false;
         stageRing.geometry.dispose();
@@ -870,7 +886,7 @@ function PersistentCharacterWorld({
         } catch (error) {
           console.error("Unable to prepare textures for public/boxerOf.glb.", error);
           disposeThreeObject(gltf.scene);
-          setLoadState("error");
+          settleModelLoad("error");
           return;
         }
         gltf.scene.traverse((object) => {
@@ -895,28 +911,17 @@ function PersistentCharacterWorld({
         if (!Number.isFinite(size.y) || size.y <= 0) {
           console.error("The portfolio character has invalid dimensions.");
           disposeThreeObject(model);
-          setLoadState("error");
-          return;
-        }
-        model.scale.setScalar(3.45 / size.y);
-        model.updateMatrixWorld(true);
-        const scaledBounds = new THREE.Box3().setFromObject(model, true);
-        const scaledHeight = scaledBounds.getSize(new THREE.Vector3()).y;
-        if (!Number.isFinite(scaledHeight) || scaledHeight <= 0) {
-          console.error("The portfolio character has invalid scaled dimensions.");
-          disposeThreeObject(model);
           model = null;
-          setLoadState("error");
+          settleModelLoad("error");
           return;
         }
-        model.scale.multiplyScalar(3.45 / scaledHeight);
-        model.updateMatrixWorld(true);
-        const normalizedBounds = new THREE.Box3().setFromObject(model, true);
-        const normalizedCenter = normalizedBounds.getCenter(new THREE.Vector3());
+        const scale = 3.45 / size.y;
+        const normalizedCenter = bounds.getCenter(new THREE.Vector3()).multiplyScalar(scale);
+        model.scale.setScalar(scale);
         model.position.sub(normalizedCenter);
         modelBaseY = model.position.y;
         scene.add(model);
-        stageRing.position.y = normalizedBounds.min.y - normalizedCenter.y + 0.02;
+        stageRing.position.y = bounds.min.y * scale - normalizedCenter.y + 0.02;
         resize();
 
         if (gltf.animations.length > 0) {
@@ -940,7 +945,7 @@ function PersistentCharacterWorld({
           idleHeadBaseZ = idleHead.rotation.z;
         }
         setLoadProgress(100);
-        setLoadState("ready");
+        settleModelLoad("ready");
       },
       (event) => {
         if (!active || !event.lengthComputable || event.total <= 0) return;
@@ -949,7 +954,7 @@ function PersistentCharacterWorld({
       (error) => {
         if (!active) return;
         console.error("Unable to load public/boxerOf.glb.", error);
-        setLoadState("error");
+        settleModelLoad("error");
       },
     );
 
@@ -1122,8 +1127,10 @@ function PersistentCharacterWorld({
             : 0);
       }
 
-      renderer.render(scene, camera);
-      renderFrameCounter.current += 1;
+      if (model) {
+        renderer.render(scene, camera);
+        renderFrameCounter.current += 1;
+      }
     };
     frame = window.requestAnimationFrame(animate);
 
@@ -1158,7 +1165,7 @@ function PersistentCharacterWorld({
       stageRing.material.dispose();
       renderer.dispose();
     };
-  }, [retryCount]);
+  }, [onModelLoadSettled, retryCount]);
 
   const beginEntry = () => beginEntryRef.current();
   const retryModel = () => {
@@ -2175,6 +2182,7 @@ export default function App() {
     navItems.includes(initialHash) && initialHash !== "home";
   const [entered, setEntered] = useState(returningToScene);
   const [introVisible, setIntroVisible] = useState(!returningToScene);
+  const [fireBackgroundReady, setFireBackgroundReady] = useState(false);
   const [entryTransition, setEntryTransition] = useState(false);
   const [returnTransition, setReturnTransition] = useState(false);
   const [homeWelcome, setHomeWelcome] = useState(false);
@@ -2196,6 +2204,7 @@ export default function App() {
   const activeSectionRef = useRef(active);
   const enteredRef = useRef(entered);
   enteredRef.current = entered;
+  const markFireBackgroundReady = useCallback(() => setFireBackgroundReady(true), []);
 
   useEffect(() => {
     document.querySelectorAll<HTMLLinkElement>('link[rel~="icon"]').forEach((icon) => {
@@ -2622,7 +2631,7 @@ export default function App() {
       }`}
       onClickCapture={handleInteractiveSfx}
     >
-      <FireBackground enabled={!playingGameUrl} />
+      <FireBackground enabled={!playingGameUrl} ready={fireBackgroundReady} />
       <PersistentCharacterWorld
         entered={entered}
         introVisible={introVisible}
@@ -2633,6 +2642,7 @@ export default function App() {
         sectionIndex={Math.max(0, navItems.indexOf(active))}
         activeSectionRef={activeSectionRef}
         onEnter={enter}
+        onModelLoadSettled={markFireBackgroundReady}
         renderFrameCounter={renderFrameCounter}
       />
       <BirdCursor />

@@ -115,6 +115,13 @@
   mix-blend-mode: normal;
 }
 
+.fire-background {
+  background:
+    radial-gradient(ellipse at 68% 100%, rgba(255, 85, 15, 0.26), transparent 42%),
+    radial-gradient(ellipse at 88% 82%, rgba(255, 171, 28, 0.12), transparent 45%),
+    #0a0a0c;
+}
+
 .world {
   position: fixed;
   inset: 0;
@@ -674,9 +681,9 @@
   transform: scale(1.12);
   pointer-events: none;
   transition:
-    opacity 2.6s ease,
-    filter 2.6s ease,
-    transform 2.6s cubic-bezier(0.2, 0.7, 0.2, 1);
+    opacity 1.6s ease,
+    filter 1.6s ease,
+    transform 1.6s cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 
 .intro-returning .intro {
@@ -684,9 +691,9 @@
   filter: blur(0);
   transform: scale(1);
   transition:
-    opacity 2.6s ease,
-    filter 2.6s ease,
-    transform 2.6s cubic-bezier(0.2, 0.7, 0.2, 1);
+    opacity 1.6s ease,
+    filter 1.6s ease,
+    transform 1.6s cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 
 @starting-style {
@@ -769,12 +776,12 @@
 }
 
 .home-welcome-flight .bird-one {
-  animation: homeWelcomeLeft 2.4s linear both;
+  animation: homeWelcomeLeft 1.4s linear both;
   will-change: transform, opacity;
 }
 
 .home-welcome-flight .bird-two {
-  animation: homeWelcomeRight 2.4s linear both;
+  animation: homeWelcomeRight 1.4s linear both;
   will-change: transform, opacity;
 }
 
@@ -6120,7 +6127,7 @@ html.game-playing .app > :not(.game-overlay) * {
   opacity: 0.46;
   pointer-events: auto;
   cursor: grab;
-  transition: opacity 2.6s ease;
+  transition: opacity 1.6s ease;
 }
 
 .app.intro-visible .character-world-canvas {
@@ -6155,7 +6162,7 @@ html.game-playing .app > :not(.game-overlay) * {
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
-  transition: opacity 2.6s ease;
+  transition: opacity 1.6s ease;
 }
 
 .app.intro-visible.entry-transitioning main,
@@ -6166,7 +6173,7 @@ html.game-playing .app > :not(.game-overlay) * {
 .app.intro-visible.entry-transitioning .toast {
   visibility: visible;
   pointer-events: auto;
-  animation: entryUiReveal 2.6s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  animation: entryUiReveal 1.6s cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }
 
 @keyframes entryUiReveal {
@@ -6205,7 +6212,7 @@ html.game-playing .app > :not(.game-overlay) * {
   opacity: 0;
   visibility: visible;
   pointer-events: none;
-  transition: opacity 2.6s ease;
+  transition: opacity 1.6s ease;
 }
 
 .intro {
