@@ -8,7 +8,6 @@ import {
   useRef,
   useState,
 } from "react";
-import { createPortal } from "react-dom";
 import Lenis from "lenis";
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
@@ -116,6 +115,15 @@ const projects: Project[] = [
     role: "Data analysis",
   },
 ];
+
+const gameArtworkImages: Partial<Record<NonNullable<Project["gameTheme"]>, string>> = {
+  knowledge: "/game-previews/knowledge.jpg",
+  serene: "/game-previews/serene.jpg",
+  neon: "/game-previews/neon.jpg",
+  eternal: "/game-previews/street-fighting.jpg",
+  flow: "/game-previews/flow-elements.jpg",
+  cat: "/game-previews/my-little-cat.jpg",
+};
 
 const skills = [
   {
@@ -306,227 +314,53 @@ function Bird({ className = "" }: { className?: string }) {
   );
 }
 
-function FireBackgroundCanvas() {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
+const FireBackground = memo(function FireBackground({ enabled }: { enabled: boolean }) {
+  const videoRef = useRef<HTMLVideoElement>(null);
 
   useEffect(() => {
-    const canvas = canvasRef.current;
-    const context = canvas?.getContext("2d", { alpha: true });
-    if (!canvas || !context) return;
+    if (!enabled) return;
+    const video = videoRef.current;
+    if (!video) return;
 
-    type Flame = {
-      x: number;
-      width: number;
-      height: number;
-      angle: number;
-      speed: number;
-      sway: number;
-    };
-
-    type Spark = {
-      x: number;
-      y: number;
-      speed: number;
-      drift: number;
-      length: number;
-      radius: number;
-      phase: number;
-      ceiling: number;
-    };
-
-    let width = 0;
-    let height = 0;
-    let pixelRatio = 1;
-    let frame = 0;
-    let previousTime = performance.now();
-    const frameInterval = 1000 / 30;
-    const deviceMemory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
-    const isLowPowerDevice =
-      navigator.hardwareConcurrency <= 4 ||
-      (typeof deviceMemory === "number" && deviceMemory <= 4);
-    let flames: Flame[] = [];
-    let sparks: Spark[] = [];
-
-    const createFlame = (index: number, count: number): Flame => ({
-      x: ((index + Math.random()) / count) * width,
-      width: width * (0.1 + Math.random() * 0.06),
-      height:
-        height *
-        (Math.random() > 0.76
-          ? 0.24 + Math.random() * 0.1
-          : 0.1 + Math.random() * 0.14),
-      angle: Math.random() * Math.PI * 2,
-      speed: 0.002 + Math.random() * 0.003,
-      sway: 0.24 + Math.random() * 0.3,
-    });
-
-    const createSpark = (): Spark => ({
-      x: Math.random() * width,
-      y: height * (0.66 + Math.random() * 0.36),
-      speed: 36 + Math.random() * 115,
-      drift: 7 + Math.random() * 26,
-      length: 2 + Math.random() * 7,
-      radius: 0.6 + Math.random() * 1.25,
-      phase: Math.random() * Math.PI * 2,
-      ceiling: height * (0.18 + Math.random() * 0.2),
-    });
-
-    const resize = () => {
-      width = window.innerWidth;
-      height = window.innerHeight;
-      pixelRatio = Math.min(window.devicePixelRatio || 1, isLowPowerDevice ? 0.55 : 0.68);
-      canvas.width = Math.round(width * pixelRatio);
-      canvas.height = Math.round(height * pixelRatio);
-      context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
-      const flameCount = Math.max(
-        7,
-        Math.min(isLowPowerDevice ? 12 : 18, Math.round(width / 88)),
-      );
-      const sparkCount = Math.max(
-        14,
-        Math.min(isLowPowerDevice ? 24 : 38, Math.round((width * height) / 44000)),
-      );
-      flames = Array.from({ length: flameCount }, (_, index) =>
-        createFlame(index, flameCount),
-      );
-      sparks = Array.from({ length: sparkCount }, createSpark);
-    };
-
-    const draw = (now: number) => {
-      if (document.hidden) return;
-      frame = window.requestAnimationFrame(draw);
-      if (now - previousTime < frameInterval) return;
-      const delta = Math.min((now - previousTime) / 1000, 0.04);
-      previousTime = now;
-      context.clearRect(0, 0, width, height);
-
-      const baseY = height * 0.99;
-      const baseGlow = context.createLinearGradient(0, height * 0.55, 0, height);
-      baseGlow.addColorStop(0, "rgba(255, 61, 8, 0)");
-      baseGlow.addColorStop(0.52, "rgba(195, 43, 4, 0.26)");
-      baseGlow.addColorStop(1, "rgba(255, 102, 11, 0.46)");
-      context.fillStyle = baseGlow;
-      context.fillRect(0, height * 0.55, width, height * 0.45);
-
-      context.save();
-      context.globalAlpha = 0.88;
-      context.globalCompositeOperation = "lighter";
-      context.filter = isLowPowerDevice ? "blur(5px)" : "blur(6px)";
-      for (const flame of flames) {
-        const flicker =
-          0.77 +
-          Math.sin(now * flame.speed + flame.angle) * 0.17 +
-          Math.sin(now * flame.speed * 1.7 + flame.angle * 1.6) * 0.08;
-        const flameHeight = flame.height * flicker;
-        const flameWidth = flame.width * (0.86 + flicker * 0.2);
-        const sway = Math.sin(now * flame.speed * 1.35 + flame.angle) * flame.width * flame.sway;
-        const bend = Math.sin(now * flame.speed * 0.8 + flame.angle) * flameWidth * 0.22;
-        const tipX = flame.x + sway;
-        const tipY = baseY - flameHeight;
-        const halfWidth = flameWidth / 2;
-
-        context.beginPath();
-        context.moveTo(flame.x - halfWidth, baseY);
-        context.bezierCurveTo(
-          flame.x - halfWidth * 0.82,
-          baseY - flameHeight * 0.24,
-          tipX - halfWidth * 0.54 + bend,
-          tipY + flameHeight * 0.3,
-          tipX - halfWidth * 0.2,
-          tipY + flameHeight * 0.07,
-        );
-        context.bezierCurveTo(
-          tipX - halfWidth * 0.04,
-          tipY - flameHeight * 0.02,
-          tipX + halfWidth * 0.1,
-          tipY - flameHeight * 0.01,
-          tipX + halfWidth * 0.2,
-          tipY + flameHeight * 0.05,
-        );
-        context.bezierCurveTo(
-          tipX + halfWidth * 0.52 - bend,
-          tipY + flameHeight * 0.28,
-          flame.x + halfWidth * 0.82,
-          baseY - flameHeight * 0.22,
-          flame.x + halfWidth,
-          baseY,
-        );
-        context.closePath();
-
-        const flameGradient = context.createLinearGradient(0, baseY, 0, tipY);
-        flameGradient.addColorStop(0, "rgba(255, 237, 154, 0.96)");
-        flameGradient.addColorStop(0.16, "rgba(255, 170, 42, 0.94)");
-        flameGradient.addColorStop(0.54, "rgba(255, 76, 11, 0.78)");
-        flameGradient.addColorStop(0.88, "rgba(199, 31, 2, 0.3)");
-        flameGradient.addColorStop(1, "rgba(128, 16, 0, 0)");
-        context.fillStyle = flameGradient;
-        context.fill();
-      }
-      context.restore();
-
-      context.beginPath();
-      for (const spark of sparks) {
-        spark.y -= spark.speed * delta;
-        spark.x +=
-          Math.sin(now * 0.001 + spark.phase) * spark.drift * delta;
-        if (spark.y < spark.ceiling) {
-          spark.x = Math.random() * width;
-          spark.y = height * (0.9 + Math.random() * 0.15);
-          spark.ceiling = height * (0.18 + Math.random() * 0.2);
-        }
-        context.moveTo(spark.x, spark.y);
-        context.lineTo(
-          spark.x - Math.sin(spark.phase) * spark.length * 0.4,
-          spark.y + spark.length,
-        );
-      }
-      context.strokeStyle = "rgba(255, 142, 49, 0.76)";
-      context.lineWidth = 1.15;
-      context.lineCap = "round";
-      context.stroke();
-
-      context.beginPath();
-      sparks.forEach((spark) => {
-        context.moveTo(spark.x + spark.radius, spark.y);
-        context.arc(spark.x, spark.y, spark.radius, 0, Math.PI * 2);
+    const resumePlayback = () => {
+      if (document.visibilityState !== "visible" || !video.paused) return;
+      void video.play().catch((error: unknown) => {
+        console.error("Unable to play the fire background video.", error);
       });
-      context.fillStyle = "rgba(255, 194, 91, 0.88)";
-      context.fill();
     };
 
-    const syncVisibility = () => {
-      window.cancelAnimationFrame(frame);
-      frame = 0;
-      if (!document.hidden) {
-        previousTime = performance.now();
-        frame = window.requestAnimationFrame(draw);
-      }
-    };
+    video.addEventListener("pause", resumePlayback);
+    video.addEventListener("canplay", resumePlayback);
+    document.addEventListener("visibilitychange", resumePlayback);
+    resumePlayback();
 
-    resize();
-    window.addEventListener("resize", resize, { passive: true });
-    document.addEventListener("visibilitychange", syncVisibility);
-    syncVisibility();
     return () => {
-      window.cancelAnimationFrame(frame);
-      window.removeEventListener("resize", resize);
-      document.removeEventListener("visibilitychange", syncVisibility);
+      video.removeEventListener("pause", resumePlayback);
+      video.removeEventListener("canplay", resumePlayback);
+      document.removeEventListener("visibilitychange", resumePlayback);
     };
-  }, []);
+  }, [enabled]);
 
-  return <canvas ref={canvasRef} className="fire-background-canvas" />;
-}
+  if (!enabled) return null;
 
-function FireBackgroundView({ enabled }: { enabled: boolean }) {
-  return createPortal(
-    <div className="background-scene" aria-hidden="true">
-      {enabled && <FireBackgroundCanvas />}
-    </div>,
-    document.body,
+  return (
+    <div
+      className="fixed inset-0 z-0 pointer-events-none overflow-hidden bg-[#0a0a0c]"
+      aria-hidden="true"
+    >
+      <video
+        ref={videoRef}
+        autoPlay
+        loop
+        muted
+        playsInline
+        src="/fire-bg.mp4"
+        className="w-full h-full object-cover opacity-85 mix-blend-screen"
+      />
+      <div className="absolute inset-0 bg-gradient-to-r from-[#0a0a0c]/90 via-[#0a0a0c]/50 to-transparent" />
+    </div>
   );
-}
-
-const FireBackground = memo(FireBackgroundView);
+});
 
 const BirdCursor = memo(function BirdCursor() {
   const birdRef = useRef<HTMLDivElement>(null);
@@ -736,6 +570,7 @@ function PersistentCharacterWorld({
   activeSectionRef,
   onEnter,
   suspended,
+  renderFrameCounter,
 }: {
   entered: boolean;
   introVisible: boolean;
@@ -746,6 +581,7 @@ function PersistentCharacterWorld({
   activeSectionRef: { current: string };
   onEnter: () => void;
   suspended: boolean;
+  renderFrameCounter: { current: number };
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const loadStateRef = useRef<"loading" | "ready" | "error">("loading");
@@ -800,7 +636,7 @@ function PersistentCharacterWorld({
     let lastProgressUpdate = 0;
     let animationWeight = 0;
     let previousFrameTime = performance.now();
-    const renderFrameInterval = 1000 / 30;
+    const renderFrameInterval = 1000 / 60;
     let qualitySampleStartedAt = previousFrameTime;
     let qualityFrameCount = 0;
     let qualityFrameDuration = 0;
@@ -834,10 +670,10 @@ function PersistentCharacterWorld({
       navigator.hardwareConcurrency <= 4 ||
       (typeof deviceMemory === "number" && deviceMemory <= 4);
     const pixelRatioCap = isLowPowerDevice
-      ? 0.72
+      ? 0.68
       : window.innerWidth <= 680
-        ? 0.82
-        : 0.95;
+        ? 0.72
+        : 0.85;
     const initialPixelRatio = Math.min(window.devicePixelRatio || 1, pixelRatioCap);
     const minPixelRatio = Math.min(initialPixelRatio, 0.55);
 
@@ -866,7 +702,7 @@ function PersistentCharacterWorld({
         canvas,
         alpha: true,
         antialias: false,
-        powerPreference: "low-power",
+        powerPreference: "high-performance",
       });
       renderer.setPixelRatio(initialPixelRatio);
       renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -909,10 +745,24 @@ function PersistentCharacterWorld({
     camera.position.set(0, 0, initialDistance);
     resize();
     const beginEntry = () => {
-      if (loadStateRef.current !== "ready" || isEnteringRef.current) return;
+      if (
+        loadStateRef.current !== "ready" ||
+        isEnteringRef.current ||
+        sectionStateRef.current.returnTransition
+      ) {
+        return;
+      }
       isEnteringRef.current = true;
       entryStartedAt = performance.now();
       returnStartedAt = null;
+      manualYaw = 0;
+      dragging = false;
+      entryStartProgressRef.current = 0;
+      setApproachProgress(0);
+      if (model) {
+        model.position.x = 0;
+        model.rotation.y = 0;
+      }
       entryStartPosition.copy(camera.position);
       entryStartTarget.copy(cameraTarget);
       entryStartProgressRef.current = 0;
@@ -1118,7 +968,7 @@ function PersistentCharacterWorld({
         const averageFrameDuration = qualityFrameDuration / qualityFrameCount;
         const pixelRatio = renderer.getPixelRatio();
         if (
-          averageFrameDuration > renderFrameInterval * 1.25 &&
+          averageFrameDuration > renderFrameInterval * 1.08 &&
           pixelRatio > minPixelRatio
         ) {
           renderer.setPixelRatio(Math.max(minPixelRatio, pixelRatio - 0.1));
@@ -1132,6 +982,13 @@ function PersistentCharacterWorld({
       if (state.returnTransition && !wasReturning) {
         returnStartedAt = now;
         entryStartedAt = null;
+        isEnteringRef.current = false;
+        manualYaw = 0;
+        dragging = false;
+        entryStartProgressRef.current = 0;
+        setApproachProgress(0);
+        setIsEntering(false);
+        if (model) model.position.x = 0;
         returnStartPosition.copy(camera.position);
         returnStartTarget.copy(cameraTarget);
       }
@@ -1264,6 +1121,7 @@ function PersistentCharacterWorld({
       }
 
       renderer.render(scene, camera);
+      renderFrameCounter.current += 1;
     };
     frame = window.requestAnimationFrame(animate);
 
@@ -1329,6 +1187,7 @@ function PersistentCharacterWorld({
             loadProgress={loadProgress}
             approachProgress={approachProgress}
             isEntering={isEntering}
+            returnTransition={returnTransition}
             onEnter={beginEntry}
             onRetry={retryModel}
           />
@@ -1348,6 +1207,7 @@ function IntroPanel({
   loadProgress,
   approachProgress,
   isEntering,
+  returnTransition,
   onEnter,
   onRetry,
 }: {
@@ -1355,10 +1215,11 @@ function IntroPanel({
   loadProgress: number | null;
   approachProgress: number;
   isEntering: boolean;
+  returnTransition: boolean;
   onEnter: () => void;
   onRetry: () => void;
 }) {
-  const canEnter = loadState === "ready" && !isEntering;
+  const canEnter = loadState === "ready" && !isEntering && !returnTransition;
 
   return (
     <div className={`intro${isEntering ? " is-entering" : ""}`} role="dialog" aria-label="Portfolio entrance">
@@ -1938,10 +1799,11 @@ function GameArtwork({ project }: { project: Project }) {
   const isKnowledge = project.gameTheme === "knowledge";
   const isEternal = project.gameTheme === "eternal";
   const isFlow = project.gameTheme === "flow";
+  const artworkSrc = project.gameTheme ? gameArtworkImages[project.gameTheme] : undefined;
 
   return (
     <div
-      className={`game-artwork game-artwork-${project.gameTheme}${isEternal ? " game-artwork-shadow" : ""}`}
+      className={`game-artwork game-artwork-${project.gameTheme}${isEternal ? " game-artwork-shadow" : ""}${artworkSrc ? " game-artwork-with-photo" : ""}`}
       aria-hidden="true"
     >
       <span className="game-art-topline">
@@ -1960,6 +1822,7 @@ function GameArtwork({ project }: { project: Project }) {
                     ? "ELEMENTS 001"
                     : "ARENA 002"}
       </span>
+      {artworkSrc && <img className="game-artwork-photo" src={artworkSrc} alt="" />}
       {isKnowledge && (
         <svg
           className="wizard-learning-art"
@@ -2235,7 +2098,13 @@ function GameArtwork({ project }: { project: Project }) {
   );
 }
 
-function PerformanceHud({ enabled }: { enabled: boolean }) {
+function PerformanceHud({
+  enabled,
+  renderFrameCounter,
+}: {
+  enabled: boolean;
+  renderFrameCounter: { current: number };
+}) {
   const [fps, setFps] = useState<number | null>(null);
 
   useEffect(() => {
@@ -2247,18 +2116,18 @@ function PerformanceHud({ enabled }: { enabled: boolean }) {
     }
 
     let frame = 0;
-    let frames = 0;
     let intervalStart = performance.now();
+    let sampledFrameCount = renderFrameCounter.current;
 
     const measure = (now: number) => {
       frame = 0;
       if (document.visibilityState === "hidden") return;
 
-      frames += 1;
       const elapsed = now - intervalStart;
       if (elapsed >= 500) {
-        setFps(Math.round((frames * 1000) / elapsed));
-        frames = 0;
+        const renderedFrames = renderFrameCounter.current - sampledFrameCount;
+        setFps(Math.round((renderedFrames * 1000) / elapsed));
+        sampledFrameCount = renderFrameCounter.current;
         intervalStart = now;
       }
       frame = requestAnimationFrame(measure);
@@ -2268,7 +2137,7 @@ function PerformanceHud({ enabled }: { enabled: boolean }) {
         window.cancelAnimationFrame(frame);
         frame = 0;
       } else if (!frame) {
-        frames = 0;
+        sampledFrameCount = renderFrameCounter.current;
         intervalStart = performance.now();
         frame = requestAnimationFrame(measure);
       }
@@ -2318,6 +2187,7 @@ export default function App() {
   const audioRef = useRef<HTMLAudioElement>(null);
   const sfxAudioRef = useRef<HTMLAudioElement>(null);
   const lenisRef = useRef<Lenis | null>(null);
+  const renderFrameCounter = useRef(0);
   const scrollProgressRef = useRef<HTMLSpanElement>(null);
   const gameModalTimeoutRef = useRef<number | null>(null);
   const musicRequestRef = useRef(0);
@@ -2499,7 +2369,7 @@ export default function App() {
     const lenis = new Lenis({
       autoRaf: true,
       lerp: 0.08,
-      smoothWheel: true,
+      smoothWheel: false,
       syncTouch: false,
       stopInertiaOnNavigate: true,
     });
@@ -2520,9 +2390,12 @@ export default function App() {
 
   useEffect(() => {
     const root = document.documentElement;
-    root.classList.toggle("cinematic-scroll", entered && !introVisible);
+    root.classList.toggle(
+      "cinematic-scroll",
+      entered || (introVisible && returnTransition),
+    );
     return () => root.classList.remove("cinematic-scroll");
-  }, [entered, introVisible]);
+  }, [entered, introVisible, returnTransition]);
 
   useEffect(() => {
     let lastFlockScrollY = window.scrollY;
@@ -2668,7 +2541,7 @@ export default function App() {
       if (window.location.hash !== `#${id}`) {
         window.history.pushState(null, "", `#${id}`);
       }
-      if (lenisRef.current && !enteredRef.current) {
+      if (lenisRef.current && enteredRef.current && !introVisible) {
         lenisRef.current.scrollTo(
           target,
           prefersReducedMotion
@@ -2758,16 +2631,20 @@ export default function App() {
         sectionIndex={Math.max(0, navItems.indexOf(active))}
         activeSectionRef={activeSectionRef}
         onEnter={enter}
+        renderFrameCounter={renderFrameCounter}
       />
       <BirdCursor />
-      <PerformanceHud enabled={!playingGameUrl && entered && !introVisible} />
+      <PerformanceHud
+        enabled={!playingGameUrl && entered && !introVisible}
+        renderFrameCounter={renderFrameCounter}
+      />
       {homeWelcome && <HomeWelcomeFlight />}
 
       <div className="scroll-progress" aria-hidden="true">
         <span ref={scrollProgressRef} />
       </div>
 
-      <header className="site-header">
+      <header className="site-header relative z-10">
         <button
           className="monogram"
           onClick={returnToEntrance}
@@ -2869,6 +2746,12 @@ export default function App() {
               alt="Aryasatya Naryama outdoors"
               fetchPriority="high"
               decoding="async"
+              onError={(event) => {
+                const image = event.currentTarget;
+                if (image.dataset.fallbackApplied) return;
+                image.dataset.fallbackApplied = "true";
+                image.src = "/portfolio/Aryasatya.jpg";
+              }}
             />
             <span></span>
           </div>
@@ -2895,6 +2778,12 @@ export default function App() {
                 alt="Aryasatya Naryama portrait"
                 loading="lazy"
                 decoding="async"
+                onError={(event) => {
+                  const image = event.currentTarget;
+                  if (image.dataset.fallbackApplied) return;
+                  image.dataset.fallbackApplied = "true";
+                  image.src = "/portfolio/THEGREAT.jpg";
+                }}
               />
               <span>Based in Indonesia · Working globally</span>
             </div>
@@ -2973,17 +2862,23 @@ export default function App() {
             <h2>Projects</h2>
             <p>Proof of thought, shaped into experiences.</p>
           </div>
-          <div className="project-list">
+          <div className="project-list relative z-10">
             {projects.map((item) => (
               <article
                 id={item.gameTheme ? `project-${item.gameTheme}` : undefined}
-                className={`project-card${item.gameTheme ? ` project-card-${item.gameTheme}` : ""}`}
+                className={`project-card bg-black/50 backdrop-blur-md border border-white/10${
+                  item.gameTheme ? ` project-card-${item.gameTheme}` : ""
+                }`}
                 key={item.title}
               >
                 <button
                   className="project-visual"
                   onClick={() => setProject(item)}
-                  aria-label={`Start ${item.title}`}
+                  aria-label={
+                    item.gameUrl
+                      ? `Open ${item.title} game details`
+                      : `View ${item.title} project details`
+                  }
                 >
                   {item.gameTheme ? (
                     <GameArtwork project={item} />
@@ -2995,9 +2890,11 @@ export default function App() {
                       decoding="async"
                     />
                   )}
-                  <span className="project-open">
-                    Start <Icon name="arrow" />
-                  </span>
+                  {item.gameUrl && (
+                    <span className="project-open project-open-game">
+                      Start
+                    </span>
+                  )}
                 </button>
                 <div className="project-copy">
                   <p className="eyebrow">{item.label}</p>
