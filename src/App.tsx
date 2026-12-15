@@ -317,15 +317,13 @@ function Bird({ className = "" }: { className?: string }) {
 
 const FireBackground = memo(function FireBackground({
   enabled,
-  ready,
 }: {
   enabled: boolean;
-  ready: boolean;
 }) {
   const videoRef = useRef<HTMLVideoElement>(null);
 
   useEffect(() => {
-    if (!enabled || !ready) return;
+    if (!enabled) return;
     const video = videoRef.current;
     if (!video) return;
 
@@ -357,12 +355,12 @@ const FireBackground = memo(function FireBackground({
     >
       <video
         ref={videoRef}
-        autoPlay={ready}
+        autoPlay
         loop
         muted
         playsInline
-        preload={ready ? "auto" : "none"}
-        src={ready ? FIRE_BACKGROUND_URL : undefined}
+        preload="auto"
+        src={FIRE_BACKGROUND_URL}
         className="w-full h-full object-cover opacity-85 mix-blend-screen"
       />
       <div className="absolute inset-0 bg-gradient-to-r from-[#0a0a0c]/90 via-[#0a0a0c]/50 to-transparent" />
@@ -577,7 +575,6 @@ function PersistentCharacterWorld({
   sectionIndex,
   activeSectionRef,
   onEnter,
-  onModelLoadSettled,
   suspended,
   renderFrameCounter,
 }: {
@@ -589,12 +586,10 @@ function PersistentCharacterWorld({
   sectionIndex: number;
   activeSectionRef: { current: string };
   onEnter: () => void;
-  onModelLoadSettled: () => void;
   suspended: boolean;
   renderFrameCounter: { current: number };
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const loadStateRef = useRef<"loading" | "ready" | "error">("loading");
   const sectionStateRef = useRef({
     entered,
     introVisible,
@@ -611,7 +606,6 @@ function PersistentCharacterWorld({
   const [isEntering, setIsEntering] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
   const isEnteringRef = useRef(false);
-  loadStateRef.current = loadState;
   sectionStateRef.current = {
     entered,
     introVisible,
@@ -688,11 +682,9 @@ function PersistentCharacterWorld({
     const initialPixelRatio = Math.min(window.devicePixelRatio || 1, pixelRatioCap);
     const minPixelRatio = Math.min(initialPixelRatio, 0.55);
     const settleModelLoad = (state: "ready" | "error") => {
-      if (!active) return;
-      setLoadState(state);
-      if (modelLoadSettled) return;
+      if (!active || modelLoadSettled) return;
       modelLoadSettled = true;
-      onModelLoadSettled();
+      setLoadState(state);
     };
 
     const hemisphereLight = new THREE.HemisphereLight(0xc9d9e3, 0x1b1110, 1.8);
@@ -764,7 +756,6 @@ function PersistentCharacterWorld({
     resize();
     const beginEntry = () => {
       if (
-        loadStateRef.current !== "ready" ||
         isEnteringRef.current ||
         sectionStateRef.current.returnTransition
       ) {
@@ -1166,7 +1157,7 @@ function PersistentCharacterWorld({
       stageRing.material.dispose();
       renderer.dispose();
     };
-  }, [onModelLoadSettled, retryCount]);
+  }, [retryCount]);
 
   const beginEntry = () => beginEntryRef.current();
   const retryModel = () => {
@@ -1229,7 +1220,7 @@ function IntroPanel({
   onEnter: () => void;
   onRetry: () => void;
 }) {
-  const canEnter = loadState === "ready" && !isEntering && !returnTransition;
+  const canEnter = !isEntering && !returnTransition;
 
   return (
     <div className={`intro${isEntering ? " is-entering" : ""}`} role="dialog" aria-label="Portfolio entrance">
@@ -1249,9 +1240,14 @@ function IntroPanel({
 
       <div className="intro-controls" aria-live="polite">
         {loadState === "error" ? (
-          <button className="intro-enter-button" onClick={onRetry}>
-            Let&apos;s fight
-          </button>
+          <>
+            <button className="intro-enter-button" onClick={onRetry}>
+              Retry model
+            </button>
+            <button className="intro-enter-button" onClick={onEnter} disabled={!canEnter}>
+              Continue without 3D
+            </button>
+          </>
         ) : loadState === "ready" ? (
           <>
             {isEntering && (
@@ -1271,16 +1267,21 @@ function IntroPanel({
             </button>
           </>
         ) : (
-          <div
-            className={`intro-progress${loadProgress === null ? " is-indeterminate" : ""}`}
-            role="progressbar"
-            aria-label="Loading 3D model"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={loadProgress ?? undefined}
-          >
-            <span style={loadProgress === null ? undefined : { width: `${loadProgress}%` }} />
-          </div>
+          <>
+            <div
+              className={`intro-progress${loadProgress === null ? " is-indeterminate" : ""}`}
+              role="progressbar"
+              aria-label="Loading 3D model"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={loadProgress ?? undefined}
+            >
+              <span style={loadProgress === null ? undefined : { width: `${loadProgress}%` }} />
+            </div>
+            <button className="intro-enter-button" onClick={onEnter} disabled={!canEnter}>
+              <span>Let&apos;s fight</span>
+            </button>
+          </>
         )}
       </div>
     </div>
@@ -2183,7 +2184,6 @@ export default function App() {
     navItems.includes(initialHash) && initialHash !== "home";
   const [entered, setEntered] = useState(returningToScene);
   const [introVisible, setIntroVisible] = useState(!returningToScene);
-  const [fireBackgroundReady, setFireBackgroundReady] = useState(false);
   const [entryTransition, setEntryTransition] = useState(false);
   const [returnTransition, setReturnTransition] = useState(false);
   const [homeWelcome, setHomeWelcome] = useState(false);
@@ -2205,8 +2205,6 @@ export default function App() {
   const activeSectionRef = useRef(active);
   const enteredRef = useRef(entered);
   enteredRef.current = entered;
-  const markFireBackgroundReady = useCallback(() => setFireBackgroundReady(true), []);
-
   useEffect(() => {
     document.querySelectorAll<HTMLLinkElement>('link[rel~="icon"]').forEach((icon) => {
       icon.href = "/an-mark.svg";
@@ -2632,7 +2630,7 @@ export default function App() {
       }`}
       onClickCapture={handleInteractiveSfx}
     >
-      <FireBackground enabled={!playingGameUrl} ready={fireBackgroundReady} />
+      <FireBackground enabled={!playingGameUrl} />
       <PersistentCharacterWorld
         entered={entered}
         introVisible={introVisible}
@@ -2643,7 +2641,6 @@ export default function App() {
         sectionIndex={Math.max(0, navItems.indexOf(active))}
         activeSectionRef={activeSectionRef}
         onEnter={enter}
-        onModelLoadSettled={markFireBackgroundReady}
         renderFrameCounter={renderFrameCounter}
       />
       <BirdCursor />
