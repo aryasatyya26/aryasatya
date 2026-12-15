@@ -147,3 +147,5 @@
 
 # Vercel must receive the video bytes, not a Git LFS pointer.
 public/fire-bg.mp4    -filter -diff -merge -text
+public/boxerOf-poster.png -filter -diff -merge -text
+public/fire-bg-poster.jpg -filter -diff -merge -text
