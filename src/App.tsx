@@ -1240,14 +1240,9 @@ function IntroPanel({
 
       <div className="intro-controls" aria-live="polite">
         {loadState === "error" ? (
-          <>
-            <button className="intro-enter-button" onClick={onRetry}>
-              Retry model
-            </button>
-            <button className="intro-enter-button" onClick={onEnter} disabled={!canEnter}>
-              Continue without 3D
-            </button>
-          </>
+          <button className="intro-enter-button" onClick={onRetry}>
+            Let&apos;s fight
+          </button>
         ) : loadState === "ready" ? (
           <>
             {isEntering && (
