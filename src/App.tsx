@@ -1157,7 +1157,7 @@ function PersistentCharacterWorld({
       <img
         ref={posterRef}
         className={`character-world-poster${loadState === "ready" ? " is-ready" : ""}`}
-        src="/boxerOf-poster.png"
+        src="/boxerOf-poster.png?v=2"
         alt=""
         aria-hidden="true"
       />
