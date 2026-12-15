@@ -109,6 +109,7 @@
       box-shadow: 0 0 8px rgba(255,190,80,0.9);
       transform-origin: left center;
       opacity: 0; pointer-events: none;
+      transition: width 85ms cubic-bezier(0.22, 1, 0.36, 1), transform 85ms ease-out, opacity 70ms ease;
     }
     #skill-wheel .skill-wheel-button.skill-selected {
       border-color: #fff0c2;
@@ -177,7 +178,7 @@
         display: block;
         position: fixed;
         right: max(14px, env(safe-area-inset-right));
-        bottom: max(72px, calc(env(safe-area-inset-bottom) + 68px));
+        bottom: max(88px, calc(env(safe-area-inset-bottom) + 84px));
         width: 164px;
         height: 164px;
         border: 1px solid rgba(255, 220, 160, 0.35);
@@ -354,27 +355,27 @@
   <div id="action-hud" class="fixed bottom-5 right-4 z-30 flex items-end gap-2.5 sm:gap-3 hidden">
     <!-- 4 Elemental Skills Arc (E, R, F, G Ultimate) -->
     <div id="skill-wheel" class="flex items-end gap-2 sm:gap-2.5" aria-label="Swipe skill aiming wheel">
-      <div class="skill-wheel-core"><span id="skill-wheel-hint">DRAG SKILL</span></div>
+      <div class="skill-wheel-core"><span id="skill-wheel-hint">TAP / DRAG</span></div>
       <div id="skill-aim-line"></div>
-      <button id="btn-skill-e" data-skill-slot="E" class="skill-wheel-button ability-btn w-12 h-12 sm:w-14 sm:h-14 flex items-center justify-center cursor-pointer" title="Hold and drag to aim Skill E" aria-label="Hold and drag to aim Skill E">
+      <button id="btn-skill-e" data-skill-slot="E" class="skill-wheel-button ability-btn w-12 h-12 sm:w-14 sm:h-14 flex items-center justify-center cursor-pointer" title="Tap to cast or hold and drag to aim Skill E" aria-label="Tap to cast or hold and drag to aim Skill E">
         <div id="cd-e-overlay" class="absolute inset-0 rounded-full bg-black/75 flex items-center justify-center text-[11px] font-extrabold text-amber-200 hidden"></div>
         <span id="icon-skill-e" class="text-lg sm:text-xl">🔥</span>
         <span class="ability-badge">E</span>
       </button>
 
-      <button id="btn-skill-r" data-skill-slot="R" class="skill-wheel-button ability-btn w-12 h-12 sm:w-14 sm:h-14 flex items-center justify-center cursor-pointer" title="Hold and drag to aim Skill R" aria-label="Hold and drag to aim Skill R">
+      <button id="btn-skill-r" data-skill-slot="R" class="skill-wheel-button ability-btn w-12 h-12 sm:w-14 sm:h-14 flex items-center justify-center cursor-pointer" title="Tap to cast or hold and drag to aim Skill R" aria-label="Tap to cast or hold and drag to aim Skill R">
         <div id="cd-r-overlay" class="absolute inset-0 rounded-full bg-black/75 flex items-center justify-center text-[11px] font-extrabold text-amber-200 hidden"></div>
         <span id="icon-skill-r" class="text-lg sm:text-xl">💥</span>
         <span class="ability-badge">R</span>
       </button>
 
-      <button id="btn-skill-f" data-skill-slot="F" class="skill-wheel-button ability-btn w-12 h-12 sm:w-14 sm:h-14 flex items-center justify-center cursor-pointer" title="Hold and drag to aim Skill F" aria-label="Hold and drag to aim Skill F">
+      <button id="btn-skill-f" data-skill-slot="F" class="skill-wheel-button ability-btn w-12 h-12 sm:w-14 sm:h-14 flex items-center justify-center cursor-pointer" title="Tap to cast or hold and drag to aim Skill F" aria-label="Tap to cast or hold and drag to aim Skill F">
         <div id="cd-f-overlay" class="absolute inset-0 rounded-full bg-black/75 flex items-center justify-center text-[11px] font-extrabold text-amber-200 hidden"></div>
         <span id="icon-skill-f" class="text-lg sm:text-xl">🐉</span>
         <span class="ability-badge">F</span>
       </button>
 
-      <button id="btn-skill-g" data-skill-slot="G" class="skill-wheel-button ability-btn w-13 h-13 sm:w-15 sm:h-15 flex items-center justify-center cursor-pointer border-amber-300" title="Hold and drag to aim Ultimate Skill G" aria-label="Hold and drag to aim Ultimate Skill G">
+      <button id="btn-skill-g" data-skill-slot="G" class="skill-wheel-button ability-btn w-13 h-13 sm:w-15 sm:h-15 flex items-center justify-center cursor-pointer border-amber-300" title="Tap to cast or hold and drag to aim Ultimate Skill G" aria-label="Tap to cast or hold and drag to aim Ultimate Skill G">
         <div id="cd-g-overlay" class="absolute inset-0 rounded-full bg-black/75 flex items-center justify-center text-[11px] font-extrabold text-amber-200 hidden"></div>
         <span id="icon-skill-g" class="text-xl sm:text-2xl">☄️</span>
         <span class="ability-badge">G ULT</span>
@@ -3113,20 +3114,31 @@
 
     window.addEventListener('keyup', (e) => { keys[e.code] = false; });
 
-    function toggleTargetLock() {
-      if (lockedTarget && lockedTarget.alive) {
-        lockedTarget = null;
-        return;
-      }
+    function findNearestEnemyTarget(aimDirection = null) {
+      if (!player) return null;
       let best = null;
       let bestDist = 42;
       for (const f of fighters) {
         if (f.alive && f.team !== 'blue') {
           const d = f.pos.distanceTo(player.pos);
-          if (d < bestDist) { bestDist = d; best = f; }
+          if (d >= bestDist) continue;
+          if (aimDirection) {
+            const toTarget = f.pos.clone().sub(player.pos).setY(0).normalize();
+            if (toTarget.dot(aimDirection) < 0.5) continue;
+          }
+          bestDist = d;
+          best = f;
         }
       }
-      lockedTarget = best;
+      return best;
+    }
+
+    function toggleTargetLock() {
+      if (lockedTarget && lockedTarget.alive) {
+        lockedTarget = null;
+      } else {
+        lockedTarget = findNearestEnemyTarget();
+      }
     }
 
     let isDraggingCam = false;
@@ -3244,12 +3256,34 @@
       return window.matchMedia('(pointer: coarse), (max-width: 680px)').matches;
     }
 
+    function getMobileSkillAimDirection(preferredDirection = null) {
+      if (!player) return preferredDirection || new THREE.Vector3(0, 0, -1);
+      if (!preferredDirection && lockedTarget && lockedTarget.alive) {
+        return getAimDirection(player);
+      }
+
+      const direction = preferredDirection
+        ? preferredDirection.clone().setY(0).normalize()
+        : getAimDirection(player).setY(0).normalize();
+      const target = findNearestEnemyTarget(preferredDirection ? direction : null);
+      if (!target) {
+        if (preferredDirection) lockedTarget = null;
+        return direction;
+      }
+
+      lockedTarget = target;
+      const targetDirection = target.pos.clone().sub(player.pos).setY(0).normalize();
+      return preferredDirection
+        ? direction.lerp(targetDirection, 0.32).normalize()
+        : targetDirection;
+    }
+
     function resetMobileSkillAim() {
       skillPointerId = null;
       skillPointerSlot = null;
       skillAimLine.style.width = '0px';
       skillAimLine.style.opacity = '0';
-      skillWheelHint.textContent = 'DRAG SKILL';
+      skillWheelHint.textContent = 'TAP / DRAG';
       skillWheel.querySelectorAll('.skill-selected').forEach(button => button.classList.remove('skill-selected'));
     }
 
@@ -3284,16 +3318,19 @@
       const dx = skillPointerX - skillPointerStartX;
       const dy = skillPointerY - skillPointerStartY;
       const distance = Math.hypot(dx, dy);
-      if (!cancelled && distance >= 18 && gameActive && player && player.alive) {
-        const direction = skillAimForward
-          .set(-Math.sin(camYaw), 0, -Math.cos(camYaw))
-          .multiplyScalar(-dy / distance)
-          .addScaledVector(
-            skillAimRight.set(Math.cos(camYaw), 0, -Math.sin(camYaw)),
-            dx / distance
-          )
-          .normalize();
-        startElementalSkill(player, skillPointerSlot, direction.clone());
+      if (!cancelled && gameActive && player && player.alive) {
+        const swipeDirection = distance >= 18
+          ? skillAimForward
+            .set(-Math.sin(camYaw), 0, -Math.cos(camYaw))
+            .multiplyScalar(-dy / distance)
+            .addScaledVector(
+              skillAimRight.set(Math.cos(camYaw), 0, -Math.sin(camYaw)),
+              dx / distance
+            )
+            .normalize()
+            .clone()
+          : null;
+        startElementalSkill(player, skillPointerSlot, getMobileSkillAimDirection(swipeDirection));
       }
       resetMobileSkillAim();
     }
