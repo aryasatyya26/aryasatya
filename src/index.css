@@ -7239,3 +7239,19 @@ html.cinematic-scroll main > section[id].scene-active {
     height: 100lvh;
   }
 }
+
+html.knowledge-odyssey-page,
+html.knowledge-odyssey-page body,
+body.knowledge-odyssey-page {
+  height: auto !important;
+  min-height: 100% !important;
+  overflow-x: clip !important;
+  overflow-y: auto !important;
+  overscroll-behavior-y: auto !important;
+}
+
+body.knowledge-odyssey-page .knowledge-game {
+  min-height: 100svh;
+  overflow-x: clip;
+  overflow-y: visible;
+}

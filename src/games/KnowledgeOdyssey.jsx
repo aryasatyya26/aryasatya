@@ -3523,6 +3523,14 @@ const saveToStorage = async (data) => {
     // Ignore storage quota issues
   }
   return new Promise((resolve) => {
+    let settled = false;
+    const finish = (value) => {
+      if (settled) return;
+      settled = true;
+      resolve(value);
+    };
+    const timeoutId = window.setTimeout(() => finish(false), 1800);
+
     try {
       const req = indexedDB.open(DB_NAME, 1);
       req.onupgradeneeded = () => {
@@ -3533,20 +3541,56 @@ const saveToStorage = async (data) => {
       };
       req.onsuccess = () => {
         const db = req.result;
-        const tx = db.transaction(STORE_NAME, 'readwrite');
-        tx.objectStore(STORE_NAME).put(data, SAVE_KEY);
-        tx.oncomplete = () => resolve(true);
-        tx.onerror = () => resolve(false);
+        let tx;
+        try {
+          tx = db.transaction(STORE_NAME, 'readwrite');
+          tx.objectStore(STORE_NAME).put(data, SAVE_KEY);
+          tx.oncomplete = () => {
+            window.clearTimeout(timeoutId);
+            db.close();
+            finish(true);
+          };
+          tx.onerror = () => {
+            window.clearTimeout(timeoutId);
+            db.close();
+            finish(false);
+          };
+        } catch {
+          db.close();
+          window.clearTimeout(timeoutId);
+          finish(false);
+        }
       };
-      req.onerror = () => resolve(false);
+      req.onerror = () => {
+        window.clearTimeout(timeoutId);
+        finish(false);
+      };
     } catch {
-      resolve(false);
+      window.clearTimeout(timeoutId);
+      finish(false);
     }
   });
 };
 
 const loadFromStorage = async () => {
   return new Promise((resolve) => {
+    const readLocalFallback = () => {
+      try {
+        const raw = localStorage.getItem(SAVE_KEY);
+        return raw ? JSON.parse(raw) : null;
+      } catch {
+        return null;
+      }
+    };
+
+    let settled = false;
+    const finish = (value) => {
+      if (settled) return;
+      settled = true;
+      resolve(value);
+    };
+    const timeoutId = window.setTimeout(() => finish(readLocalFallback()), 2200);
+
     try {
       const req = indexedDB.open(DB_NAME, 1);
       req.onupgradeneeded = () => {
@@ -3557,30 +3601,72 @@ const loadFromStorage = async () => {
       };
       req.onsuccess = () => {
         const db = req.result;
-        const tx = db.transaction(STORE_NAME, 'readonly');
-        const getReq = tx.objectStore(STORE_NAME).get(SAVE_KEY);
-        getReq.onsuccess = () => {
-          if (getReq.result) {
-            resolve(getReq.result);
-          } else {
-            const fallback = localStorage.getItem(SAVE_KEY);
-            resolve(fallback ? JSON.parse(fallback) : null);
-          }
+        try {
+          const tx = db.transaction(STORE_NAME, 'readonly');
+          const getReq = tx.objectStore(STORE_NAME).get(SAVE_KEY);
+          getReq.onsuccess = () => {
+            window.clearTimeout(timeoutId);
+            db.close();
+            finish(getReq.result || readLocalFallback());
+          };
+          getReq.onerror = () => {
+            window.clearTimeout(timeoutId);
+            db.close();
+            finish(readLocalFallback());
+          };
+        } catch {
+          window.clearTimeout(timeoutId);
+          db.close();
+          finish(readLocalFallback());
+        }
+      };
+      req.onerror = () => {
+        window.clearTimeout(timeoutId);
+        finish(readLocalFallback());
+      };
+    } catch {
+      window.clearTimeout(timeoutId);
+      finish(readLocalFallback());
+    }
+  });
+};
+
+const clearSaveFromStorage = async () => {
+  try {
+    localStorage.removeItem(SAVE_KEY);
+  } catch {}
+
+  try {
+    await new Promise((resolve) => {
+      const req = indexedDB.open(DB_NAME, 1);
+      const timeoutId = window.setTimeout(resolve, 1800);
+      req.onsuccess = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(STORE_NAME)) {
+          window.clearTimeout(timeoutId);
+          db.close();
+          resolve();
+          return;
+        }
+        const tx = db.transaction(STORE_NAME, 'readwrite');
+        tx.objectStore(STORE_NAME).delete(SAVE_KEY);
+        tx.oncomplete = () => {
+          window.clearTimeout(timeoutId);
+          db.close();
+          resolve();
         };
-        getReq.onerror = () => {
-          const fallback = localStorage.getItem(SAVE_KEY);
-          resolve(fallback ? JSON.parse(fallback) : null);
+        tx.onerror = () => {
+          window.clearTimeout(timeoutId);
+          db.close();
+          resolve();
         };
       };
       req.onerror = () => {
-        const fallback = localStorage.getItem(SAVE_KEY);
-        resolve(fallback ? JSON.parse(fallback) : null);
+        window.clearTimeout(timeoutId);
+        resolve();
       };
-    } catch {
-      const fallback = localStorage.getItem(SAVE_KEY);
-      resolve(fallback ? JSON.parse(fallback) : null);
-    }
-  });
+    });
+  } catch {}
 };
 
 // ============================================================================
@@ -4072,6 +4158,24 @@ const ExplorationCanvas25D = ({
     const container = containerRef.current;
     if (!canvas || !container) return;
     const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    if (typeof ctx.roundRect !== 'function') {
+      ctx.roundRect = function (x, y, width, height, radius) {
+        const r = typeof radius === 'number' ? radius : 0;
+        this.beginPath();
+        this.moveTo(x + r, y);
+        this.lineTo(x + width - r, y);
+        this.quadraticCurveTo(x + width, y, x + width, y + r);
+        this.lineTo(x + width, y + height - r);
+        this.quadraticCurveTo(x + width, y + height, x + width - r, y + height);
+        this.lineTo(x + r, y + height);
+        this.quadraticCurveTo(x, y + height, x, y + height - r);
+        this.lineTo(x, y + r);
+        this.quadraticCurveTo(x, y, x + r, y);
+        this.closePath();
+        return this;
+      };
+    }
 
     let animationId;
     let time = 0;
@@ -5312,10 +5416,12 @@ export default function App() {
 
   // Auto-save whenever player state updates
   useEffect(() => {
-    if (player.xp > 0 || player.historyLog.length > 0 || Object.keys(player.openedChests).length > 0) {
+    if (!(player.xp > 0 || player.historyLog.length > 0 || Object.keys(player.openedChests).length > 0)) return undefined;
+    const saveTimer = window.setTimeout(() => {
       saveToStorage({ player, settings, lang });
       setHasSave(true);
-    }
+    }, 350);
+    return () => window.clearTimeout(saveTimer);
   }, [player, settings, lang]);
 
   // Adaptive Zone Recommendation
@@ -5560,13 +5666,18 @@ export default function App() {
 
   // Timer for Challenge Mode in Quiz Battle
   useEffect(() => {
+    if (screen !== 'battle' || !customConfig.timedMode || answerResult !== null) return undefined;
+    const timer = setInterval(() => {
+      setTimeLeft((prev) => Math.max(0, prev - 1));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [screen, customConfig.timedMode, answerResult]);
+
+  useEffect(() => {
     if (screen !== 'battle' || !customConfig.timedMode || answerResult !== null) return;
     if (timeLeft <= 0) {
       handleOptionSelect(-1);
-      return;
     }
-    const timer = setInterval(() => setTimeLeft((prev) => prev - 1), 1000);
-    return () => clearInterval(timer);
   }, [screen, customConfig.timedMode, answerResult, timeLeft]);
 
   // Start Ancient Puzzle Mini-Game (Rotates across multiple puzzle variants per zone)
@@ -7504,7 +7615,30 @@ export default function App() {
 
               <button
                 onClick={async () => {
-                  localStorage.removeItem(SAVE_KEY);
+                  await clearSaveFromStorage();
+                  setPlayer({
+                    name: 'Arya',
+                    level: 1,
+                    xp: 0,
+                    coins: 50,
+                    hints: 3,
+                    hat: 'explorer_cap',
+                    outfit: 'tunic_blue',
+                    companion: 'wisp_gold',
+                    unlockedItems: ['explorer_cap', 'tunic_blue', 'wisp_gold'],
+                    unlockedAchievements: [],
+                    discoveredLore: [],
+                    openedChests: {},
+                    zoneStats: {
+                      language: { correct: 0, total: 0, weakTopics: {} },
+                      math: { correct: 0, total: 0, weakTopics: {} },
+                      history: { correct: 0, total: 0, weakTopics: {} },
+                      science: { correct: 0, total: 0, weakTopics: {} },
+                      geography: { correct: 0, total: 0, weakTopics: {} },
+                      modern: { correct: 0, total: 0, weakTopics: {} }
+                    },
+                    historyLog: []
+                  });
                   setHasSave(false);
                   showToast(lang === 'en' ? 'Save data cleared.' : 'Data simpanan dihapus.');
                 }}
