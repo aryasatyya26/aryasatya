@@ -210,6 +210,19 @@ const SECTION_CHARACTER_YAWS = [
   THREE.MathUtils.degToRad(8),
 ];
 const SECTION_CHARACTER_X = [-0.05, 0.42, -0.28, 0.58, -0.36, -0.18];
+
+function isLowPowerDevice() {
+  const deviceMemory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
+  const saveData = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection
+    ?.saveData;
+
+  return (
+    navigator.hardwareConcurrency <= 4 ||
+    (typeof deviceMemory === "number" && deviceMemory <= 4) ||
+    saveData === true
+  );
+}
+
 function Icon({
   name,
   size = 18,
@@ -327,7 +340,10 @@ const FireBackground = memo(function FireBackground({
     }
 
     background.hidden = !enabled;
-    if (!enabled) {
+    const useStaticBackground =
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches || isLowPowerDevice();
+    background.classList.toggle("fire-background-static", useStaticBackground);
+    if (!enabled || useStaticBackground) {
       video.pause();
       return;
     }
@@ -577,6 +593,8 @@ function PersistentCharacterWorld({
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const posterRef = useRef<HTMLImageElement>(null);
+  const frameRef = useRef(0);
+  const animateRef = useRef<((now: number) => void) | null>(null);
   const sectionStateRef = useRef({
     entered,
     introVisible,
@@ -607,7 +625,6 @@ function PersistentCharacterWorld({
 
     let active = true;
     let modelLoadSettled = false;
-    let frame = 0;
     let renderer: THREE.WebGLRenderer;
     let model: THREE.Group | null = null;
     let mixer: THREE.AnimationMixer | null = null;
@@ -657,12 +674,9 @@ function PersistentCharacterWorld({
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 100);
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const deviceMemory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
-    const isLowPowerDevice =
-      navigator.hardwareConcurrency <= 4 ||
-      (typeof deviceMemory === "number" && deviceMemory <= 4);
-    const renderFrameInterval = 1000 / (isLowPowerDevice ? 30 : 60);
-    const pixelRatioCap = isLowPowerDevice
+    const lowPowerDevice = isLowPowerDevice();
+    const renderFrameInterval = 1000 / (lowPowerDevice ? 30 : 60);
+    const pixelRatioCap = lowPowerDevice
       ? 0.68
       : window.innerWidth <= 680
         ? 0.72
@@ -848,7 +862,7 @@ function PersistentCharacterWorld({
         }
 
         try {
-          prepareEntranceTextures(gltf.scene, isLowPowerDevice ? 768 : 1024);
+          prepareEntranceTextures(gltf.scene, lowPowerDevice ? 768 : 1024);
         } catch (error) {
           console.error("Unable to prepare textures for public/boxerOf.glb.", error);
           disposeThreeObject(gltf.scene);
@@ -914,11 +928,12 @@ function PersistentCharacterWorld({
 
     const animate = (now: number) => {
       if (!active) return;
-      frame = window.requestAnimationFrame(animate);
-      if (sectionStateRef.current.suspended) {
+      if (document.visibilityState === "hidden" || sectionStateRef.current.suspended) {
         previousFrameTime = now;
+        frameRef.current = 0;
         return;
       }
+      frameRef.current = window.requestAnimationFrame(animate);
       if (now - previousFrameTime < renderFrameInterval) return;
       const frameDuration = now - previousFrameTime;
       const delta = Math.min(frameDuration / 1000, 0.05);
@@ -1112,16 +1127,19 @@ function PersistentCharacterWorld({
         renderFrameCounter.current += 1;
       }
     };
-    frame = window.requestAnimationFrame(animate);
+    animateRef.current = animate;
+    frameRef.current = window.requestAnimationFrame(animate);
 
     const handleVisibilityChange = () => {
       if (document.hidden) {
-        window.cancelAnimationFrame(frame);
-        frame = 0;
+        window.cancelAnimationFrame(frameRef.current);
+        frameRef.current = 0;
         return;
       }
       previousFrameTime = performance.now();
-      if (!frame) frame = window.requestAnimationFrame(animate);
+      if (!sectionStateRef.current.suspended && !frameRef.current) {
+        frameRef.current = window.requestAnimationFrame(animate);
+      }
     };
     document.addEventListener("visibilitychange", handleVisibilityChange);
 
@@ -1132,7 +1150,9 @@ function PersistentCharacterWorld({
     return () => {
       active = false;
       beginEntryRef.current = () => {};
-      window.cancelAnimationFrame(frame);
+      window.cancelAnimationFrame(frameRef.current);
+      frameRef.current = 0;
+      animateRef.current = null;
       document.removeEventListener("visibilitychange", handleVisibilityChange);
       resizeObserver.disconnect();
       window.removeEventListener("resize", resize);
@@ -1144,6 +1164,22 @@ function PersistentCharacterWorld({
       renderer.dispose();
     };
   }, [retryCount]);
+
+  useEffect(() => {
+    if (suspended) {
+      window.cancelAnimationFrame(frameRef.current);
+      frameRef.current = 0;
+      return;
+    }
+
+    if (
+      document.visibilityState !== "hidden" &&
+      !frameRef.current &&
+      animateRef.current
+    ) {
+      frameRef.current = window.requestAnimationFrame(animateRef.current);
+    }
+  }, [suspended]);
 
   const beginEntry = () => beginEntryRef.current();
   const retryModel = () => {

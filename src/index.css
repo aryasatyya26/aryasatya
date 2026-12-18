@@ -122,6 +122,16 @@
     #0a0a0c;
 }
 
+.fire-background-static {
+  background-image: url("/fire-bg-poster.jpg");
+  background-position: center;
+  background-size: cover;
+}
+
+.fire-background-static > video {
+  display: none;
+}
+
 .world {
   position: fixed;
   inset: 0;
