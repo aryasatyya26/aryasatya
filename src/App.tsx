@@ -656,6 +656,7 @@ function PersistentCharacterWorld({
     let lastProgressUpdate = 0;
     let animationWeight = 0;
     let entranceAnimationPlayed = false;
+    let entranceAnimationPlaying = false;
     let modelFrameRendered = false;
     let previousFrameTime = performance.now();
     let qualitySampleStartedAt = previousFrameTime;
@@ -971,6 +972,7 @@ function PersistentCharacterWorld({
         returnStartedAt = now;
         entryStartedAt = null;
         entranceAnimationPlayed = false;
+        entranceAnimationPlaying = false;
         isEnteringRef.current = false;
         manualYaw = 0;
         dragging = false;
@@ -997,10 +999,11 @@ function PersistentCharacterWorld({
         previousSectionIndex = state.sectionIndex;
       }
       const view = STORY_CAMERA_VIEWS[Math.min(state.sectionIndex, STORY_CAMERA_VIEWS.length - 1)];
-      const mobileZoom = state.sectionIndex === 0 ? 0.88 : 1.2;
+      const cameraDistance =
+        state.sectionIndex === 0 ? Math.max(initialDistance, view.distance) : view.distance;
       const mobileScale =
-        window.innerWidth <= 680
-          ? Math.max(1.16, (initialDistance * mobileZoom) / view.distance)
+        window.innerWidth <= 680 && state.sectionIndex > 0
+          ? Math.max(1.16, (initialDistance * 1.2) / cameraDistance)
           : 1;
       const angle = THREE.MathUtils.degToRad(view.azimuth);
       if (!state.entered && entryStartedAt === null) {
@@ -1009,9 +1012,9 @@ function PersistentCharacterWorld({
       } else {
         desiredTarget.set(view.targetX, view.targetY, 0);
         desiredPosition.set(
-          view.targetX + Math.sin(angle) * view.distance * mobileScale,
+          view.targetX + Math.sin(angle) * cameraDistance * mobileScale,
           view.height,
-          Math.cos(angle) * view.distance * mobileScale,
+          Math.cos(angle) * cameraDistance * mobileScale,
         );
       }
 
@@ -1049,29 +1052,30 @@ function PersistentCharacterWorld({
 
       if (model) {
         const isHomeSection = state.sectionIndex === 0;
-        const repeatHomeAnimation = isHomeSection && !reducedMotion;
+        const entranceAnimationPending = isHomeSection && !entranceAnimationPlayed;
         const shouldAnimate =
-          repeatHomeAnimation ||
-          (isHomeSection && !entranceAnimationPlayed) ||
+          entranceAnimationPending ||
+          entranceAnimationPlaying ||
           entryStartedAt !== null ||
           oneShotEndsAt > now;
         if (action && mixer) {
           const canStartAnimation =
-            shouldAnimate &&
-            (!isHomeSection || repeatHomeAnimation || !entranceAnimationPlayed);
+            shouldAnimate && (!isHomeSection || entranceAnimationPending);
           if (canStartAnimation && !action.isRunning()) {
-            const playOnce = !repeatHomeAnimation;
             action.reset();
             action.enabled = true;
             action.paused = false;
-            action.setLoop(playOnce ? THREE.LoopOnce : THREE.LoopRepeat, playOnce ? 1 : Infinity);
-            action.clampWhenFinished = playOnce;
+            action.setLoop(THREE.LoopOnce, 1);
+            action.clampWhenFinished = true;
             action.play();
             if (!modelFrameRendered) {
               animationWeight = 1;
               action.setEffectiveWeight(1);
             }
-            if (isHomeSection) entranceAnimationPlayed = true;
+            if (entranceAnimationPending) {
+              entranceAnimationPlayed = true;
+              entranceAnimationPlaying = true;
+            }
           }
           if (action.isRunning() || animationWeight > 0.005) {
             const targetWeight = shouldAnimate && action.isRunning() ? 1 : 0;
@@ -1087,6 +1091,9 @@ function PersistentCharacterWorld({
               );
               mixer.update(delta);
             }
+          }
+          if (entranceAnimationPlaying && !action.isRunning()) {
+            entranceAnimationPlaying = false;
           }
         }
 
