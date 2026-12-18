@@ -607,6 +607,7 @@ function PersistentCharacterWorld({
   const posterRef = useRef<HTMLImageElement>(null);
   const frameRef = useRef(0);
   const animateRef = useRef<((now: number) => void) | null>(null);
+  const resetAnimationClockRef = useRef<() => void>(() => {});
   const sectionStateRef = useRef({
     entered,
     introVisible,
@@ -656,9 +657,10 @@ function PersistentCharacterWorld({
     let lastProgressUpdate = 0;
     let animationWeight = 0;
     let entranceAnimationPlayed = false;
-    let entranceAnimationPlaying = false;
+    let idleAnimationLoopStarted = false;
     let modelFrameRendered = false;
     let previousFrameTime = performance.now();
+    let nextRenderTime = previousFrameTime;
     let qualitySampleStartedAt = previousFrameTime;
     let qualityFrameCount = 0;
     let qualityFrameDuration = 0;
@@ -689,6 +691,7 @@ function PersistentCharacterWorld({
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const lowPowerDevice = isLowPowerDevice();
     const renderFrameInterval = 1000 / (lowPowerDevice ? 30 : 60);
+    const renderFrameTolerance = 1;
     const pixelRatioCap = lowPowerDevice
       ? 0.68
       : window.innerWidth <= 680
@@ -696,6 +699,14 @@ function PersistentCharacterWorld({
         : 0.85;
     const initialPixelRatio = Math.min(window.devicePixelRatio || 1, pixelRatioCap);
     const minPixelRatio = Math.min(initialPixelRatio, 0.55);
+    const resetAnimationClock = () => {
+      previousFrameTime = performance.now();
+      nextRenderTime = previousFrameTime;
+      qualitySampleStartedAt = previousFrameTime;
+      qualityFrameCount = 0;
+      qualityFrameDuration = 0;
+    };
+    resetAnimationClockRef.current = resetAnimationClock;
     const settleModelLoad = (state: "ready" | "error") => {
       if (!active || modelLoadSettled) return;
       modelLoadSettled = true;
@@ -770,10 +781,6 @@ function PersistentCharacterWorld({
       dragging = false;
       entryStartProgressRef.current = 0;
       setApproachProgress(0);
-      if (model) {
-        model.position.x = 0;
-        model.rotation.y = 0;
-      }
       entryStartPosition.copy(camera.position);
       entryStartTarget.copy(cameraTarget);
       entryStartProgressRef.current = 0;
@@ -942,15 +949,19 @@ function PersistentCharacterWorld({
     const animate = (now: number) => {
       if (!active) return;
       if (document.visibilityState === "hidden" || sectionStateRef.current.suspended) {
-        previousFrameTime = now;
+        resetAnimationClock();
         frameRef.current = 0;
         return;
       }
       frameRef.current = window.requestAnimationFrame(animate);
-      if (now - previousFrameTime < renderFrameInterval) return;
+      if (now < nextRenderTime - renderFrameTolerance) return;
       const frameDuration = now - previousFrameTime;
       const delta = Math.min(frameDuration / 1000, 0.05);
       previousFrameTime = now;
+      nextRenderTime += renderFrameInterval;
+      if (nextRenderTime < now - renderFrameInterval) {
+        nextRenderTime = now + renderFrameInterval;
+      }
       qualityFrameCount += 1;
       qualityFrameDuration += frameDuration;
       if (now - qualitySampleStartedAt >= 1600) {
@@ -971,15 +982,12 @@ function PersistentCharacterWorld({
       if (state.returnTransition && !wasReturning) {
         returnStartedAt = now;
         entryStartedAt = null;
-        entranceAnimationPlayed = false;
-        entranceAnimationPlaying = false;
         isEnteringRef.current = false;
         manualYaw = 0;
         dragging = false;
         entryStartProgressRef.current = 0;
         setApproachProgress(0);
         setIsEntering(false);
-        if (model) model.position.x = 0;
         returnStartPosition.copy(camera.position);
         returnStartTarget.copy(cameraTarget);
       }
@@ -1053,20 +1061,25 @@ function PersistentCharacterWorld({
       if (model) {
         const isHomeSection = state.sectionIndex === 0;
         const entranceAnimationPending = isHomeSection && !entranceAnimationPlayed;
+        const homeIdleAnimationActive =
+          isHomeSection && entranceAnimationPlayed && !reducedMotion;
         const shouldAnimate =
           entranceAnimationPending ||
-          entranceAnimationPlaying ||
+          homeIdleAnimationActive ||
           entryStartedAt !== null ||
           oneShotEndsAt > now;
         if (action && mixer) {
-          const canStartAnimation =
-            shouldAnimate && (!isHomeSection || entranceAnimationPending);
+          const canStartAnimation = shouldAnimate && !action.isRunning();
           if (canStartAnimation && !action.isRunning()) {
             action.reset();
             action.enabled = true;
             action.paused = false;
-            action.setLoop(THREE.LoopOnce, 1);
-            action.clampWhenFinished = true;
+            const loopAtHome = isHomeSection && !reducedMotion;
+            action.setLoop(
+              loopAtHome ? THREE.LoopRepeat : THREE.LoopOnce,
+              loopAtHome ? Infinity : 1,
+            );
+            action.clampWhenFinished = !loopAtHome;
             action.play();
             if (!modelFrameRendered) {
               animationWeight = 1;
@@ -1074,7 +1087,7 @@ function PersistentCharacterWorld({
             }
             if (entranceAnimationPending) {
               entranceAnimationPlayed = true;
-              entranceAnimationPlaying = true;
+              idleAnimationLoopStarted = loopAtHome;
             }
           }
           if (action.isRunning() || animationWeight > 0.005) {
@@ -1082,7 +1095,11 @@ function PersistentCharacterWorld({
             const weightEase = 1 - Math.exp(-delta * (targetWeight > 0 ? 2.6 : 1.9));
             animationWeight += (targetWeight - animationWeight) * weightEase;
             action.setEffectiveWeight(animationWeight);
-            if (animationWeight < 0.005 && (!shouldAnimate || !action.isRunning())) {
+            if (
+              animationWeight < 0.005 &&
+              (!shouldAnimate || !action.isRunning()) &&
+              !idleAnimationLoopStarted
+            ) {
               action.stop();
               animationWeight = 0;
             } else {
@@ -1091,9 +1108,6 @@ function PersistentCharacterWorld({
               );
               mixer.update(delta);
             }
-          }
-          if (entranceAnimationPlaying && !action.isRunning()) {
-            entranceAnimationPlaying = false;
           }
         }
 
@@ -1124,13 +1138,7 @@ function PersistentCharacterWorld({
           sectionPositionX + idleShiftX,
           1 - Math.exp(-delta * (reducedMotion ? 12 : 1.8)),
         );
-        const idleBobAmplitude = reducedMotion
-          ? 0
-          : state.entered
-            ? state.sectionIndex === 0
-              ? 0.02
-              : 0.014
-            : 0.055;
+        const idleBobAmplitude = reducedMotion ? 0 : state.sectionIndex === 0 ? 0.02 : 0.014;
         model.position.y =
           modelBaseY +
           Math.sin(now * 0.0018) * idleBobAmplitude;
@@ -1155,7 +1163,7 @@ function PersistentCharacterWorld({
         frameRef.current = 0;
         return;
       }
-      previousFrameTime = performance.now();
+      resetAnimationClock();
       if (!sectionStateRef.current.suspended && !frameRef.current) {
         frameRef.current = window.requestAnimationFrame(animate);
       }
@@ -1169,6 +1177,7 @@ function PersistentCharacterWorld({
     return () => {
       active = false;
       beginEntryRef.current = () => {};
+      resetAnimationClockRef.current = () => {};
       window.cancelAnimationFrame(frameRef.current);
       frameRef.current = 0;
       animateRef.current = null;
@@ -1196,6 +1205,7 @@ function PersistentCharacterWorld({
       !frameRef.current &&
       animateRef.current
     ) {
+      resetAnimationClockRef.current();
       frameRef.current = window.requestAnimationFrame(animateRef.current);
     }
   }, [suspended]);
