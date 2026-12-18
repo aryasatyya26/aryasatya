@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" fill="none">
+  <defs>
+    <linearGradient id="bg" x2="0" y2="1"><stop stop-color="#25181b"/><stop offset=".62" stop-color="#140d11"/><stop offset="1" stop-color="#08090d"/></linearGradient>
+    <radialGradient id="fire"><stop stop-color="#c76633" stop-opacity=".48"/><stop offset="1" stop-color="#c76633" stop-opacity="0"/></radialGradient>
+    <linearGradient id="bronze" x1="268" y1="170" x2="498" y2="354" gradientUnits="userSpaceOnUse"><stop stop-color="#ffe4a0"/><stop offset=".18" stop-color="#b77c3e"/><stop offset=".42" stop-color="#4f3328"/><stop offset=".68" stop-color="#d19b54"/><stop offset="1" stop-color="#523327"/></linearGradient>
+    <linearGradient id="steel" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#dce1dc"/><stop offset=".38" stop-color="#78665c"/><stop offset=".7" stop-color="#28252a"/><stop offset="1" stop-color="#d3a66a"/></linearGradient>
+    <linearGradient id="cord" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#edb770"/><stop offset=".5" stop-color="#9d3e2e"/><stop offset="1" stop-color="#451b20"/></linearGradient>
+    <filter id="shadow"><feGaussianBlur stdDeviation="18"/></filter>
+    <filter id="glow"><feGaussianBlur stdDeviation="16"/></filter>
+  </defs>
+  <path fill="url(#bg)" d="M0 0h800v500H0z"/>
+  <ellipse cx="405" cy="256" rx="342" ry="250" fill="url(#fire)"/>
+  <path d="M95 0v357m610-357v357" stroke="#cfaa6a" stroke-opacity=".14" stroke-width="2"/>
+  <path d="M95 102h610M95 115h610" stroke="#a9543b" stroke-opacity=".19"/>
+  <path d="m140 0 230 500M660 0 430 500" stroke="#df6940" stroke-opacity=".13" stroke-width="2"/>
+  <path d="M0 407h800" stroke="#d19c63" stroke-opacity=".22"/>
+  <ellipse cx="411" cy="389" rx="208" ry="38" fill="#030508" opacity=".8" filter="url(#shadow)"/>
+  <path d="M193 298c51-104 112-134 183-89m43-7c70-40 134-4 188 85" stroke="#f08c4c" stroke-opacity=".6" stroke-width="8" filter="url(#glow)"/>
+  <g transform="rotate(-27 334 264)">
+    <path d="M235 293 270 363q15 26 41 13l82-37-15-105-81-36q-39-15-57 22z" fill="url(#bronze)" stroke="#ffdc9b" stroke-width="3"/>
+    <path d="m257 257 51-41q20-15 39 2l49 43-31 31-48-27-33 42z" fill="url(#steel)" stroke="#e9c78c" stroke-width="3"/>
+    <path d="m270 242 14-50q6-23 27-21l24 2q20 2 17 23l-5 38m7-41 22-27q14-17 30-4l11 9q13 13 0 29l-24 34" fill="url(#bronze)" stroke="#f4d18e" stroke-width="3"/>
+    <path d="m259 303 112-44m-101 70 101-39m-94 59 87-33" stroke="#201719" stroke-width="12" stroke-linecap="round"/>
+    <path d="m259 303 112-44m-101 70 101-39m-94 59 87-33" stroke="url(#cord)" stroke-width="6" stroke-linecap="round"/>
+    <path d="m307 241 27-30 22 17-28 34zm44 3 26-31 22 19-28 29z" fill="#d3aa69" stroke="#fff0bd" stroke-width="2"/>
+    <path d="m248 328 84-32" stroke="#f5d894" stroke-opacity=".8" stroke-width="3"/>
+  </g>
+  <g transform="rotate(27 468 264)">
+    <path d="m565 293-35 70q-15 26-41 13l-82-37 15-105 81-36q39-15 57 22z" fill="url(#bronze)" stroke="#ffdc9b" stroke-width="3"/>
+    <path d="m543 257-51-41q-20-15-39 2l-49 43 31 31 48-27 33 42z" fill="url(#steel)" stroke="#e9c78c" stroke-width="3"/>
+    <path d="m530 242-14-50q-6-23-27-21l-24 2q-20 2-17 23l5 38m-7-41-22-27q-14-17-30-4l-11 9q-13 13 0 29l24 34" fill="url(#bronze)" stroke="#f4d18e" stroke-width="3"/>
+    <path d="m541 303-112-44m101 70-101-39m94 59-87-33" stroke="#201719" stroke-width="12" stroke-linecap="round"/>
+    <path d="m541 303-112-44m101 70-101-39m94 59-87-33" stroke="url(#cord)" stroke-width="6" stroke-linecap="round"/>
+    <path d="m493 241-27-30-22 17 28 34zm-44 3-26-31-22 19 28 29z" fill="#d3aa69" stroke="#fff0bd" stroke-width="2"/>
+    <path d="m552 328-84-32" stroke="#f5d894" stroke-opacity=".8" stroke-width="3"/>
+  </g>
+  <path d="m385 221 15-23 15 23-15 23z" fill="#f3b35d" opacity=".9"/>
+  <path d="m400 193 4 14 14 4-14 4-4 14-4-14-14-4 14-4z" fill="#ffdfa1"/>
+  <g fill="#eac383"><circle cx="171" cy="192" r="2"/><circle cx="627" cy="175" r="2.5"/><circle cx="603" cy="345" r="1.8"/><circle cx="224" cy="118" r="1.7"/></g>
+</svg>

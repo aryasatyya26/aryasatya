@@ -125,6 +125,18 @@ const gameArtworkImages: Partial<Record<NonNullable<Project["gameTheme"]>, strin
   cat: "/game-previews/my-little-cat.jpg",
 };
 
+const projectThumbnailImages: Record<string, string> = {
+  "Knowledge Odyssey": "/project-artifacts/knowledge-odyssey.svg",
+  "Serene Waters": "/project-artifacts/serene-waters.svg",
+  "Neon Dash": "/project-artifacts/neon-dash.svg",
+  "Street Fighting": "/project-artifacts/street-fighting.svg",
+  "Flow Elements": "/project-artifacts/flow-elements.svg",
+  "My Little Cat": "/project-artifacts/my-little-cat.svg",
+  "Web Profile": "/project-artifacts/web-profile.svg",
+  "Content Creation": "/project-artifacts/content-creation.svg",
+  "Data Analysis": "/project-artifacts/data-analysis.svg",
+};
+
 const skills = [
   {
     group: "Frontend",
@@ -2180,6 +2192,16 @@ function PerformanceHud({
   );
 }
 
+function SkillEnergyOrbit() {
+  return (
+    <span className="skill-energy-orbit" aria-hidden="true">
+      <span className="skill-orbit-track">
+        <i className="skill-orbit-field" />
+      </span>
+    </span>
+  );
+}
+
 export default function App() {
   const initialHash =
     typeof window !== "undefined" ? window.location.hash.slice(1) : "";
@@ -2856,6 +2878,7 @@ export default function App() {
                 key={skill.name}
                 style={{ "--node": index } as React.CSSProperties}
               >
+                <SkillEnergyOrbit />
                 <i />
                 <span>{skill.group}</span>
                 <strong>{skill.name}</strong>
@@ -2887,22 +2910,38 @@ export default function App() {
                 <button
                   className="project-visual"
                   onClick={() => setProject(item)}
+                  onPointerMove={(event) => {
+                    if (event.pointerType === "touch") return;
+                    const bounds = event.currentTarget.getBoundingClientRect();
+                    const x = (event.clientX - bounds.left) / bounds.width;
+                    const y = (event.clientY - bounds.top) / bounds.height;
+                    event.currentTarget.style.setProperty(
+                      "--thumbnail-rotate-x",
+                      `${((0.5 - y) * 6).toFixed(2)}deg`,
+                    );
+                    event.currentTarget.style.setProperty(
+                      "--thumbnail-rotate-y",
+                      `${((x - 0.5) * 8).toFixed(2)}deg`,
+                    );
+                  }}
+                  onPointerLeave={(event) => {
+                    event.currentTarget.style.setProperty("--thumbnail-rotate-x", "0deg");
+                    event.currentTarget.style.setProperty("--thumbnail-rotate-y", "0deg");
+                  }}
                   aria-label={
                     item.gameUrl
                       ? `Open ${item.title} game details`
                       : `View ${item.title} project details`
                   }
                 >
-                  {item.gameTheme ? (
-                    <GameArtwork project={item} />
-                  ) : (
-                    <img
-                      src={item.image}
-                      alt={`${item.title} preview`}
-                      loading="lazy"
-                      decoding="async"
-                    />
-                  )}
+                  <img
+                    className="project-thumbnail"
+                    src={projectThumbnailImages[item.title]}
+                    alt=""
+                    aria-hidden="true"
+                    loading="lazy"
+                    decoding="async"
+                  />
                   {item.gameUrl && (
                     <span className="project-open project-open-game">
                       Start

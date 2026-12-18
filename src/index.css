@@ -2789,6 +2789,7 @@ blockquote {
 .project-visual::after {
   content: "";
   position: absolute;
+  z-index: 1;
   inset: 0;
   background:
     radial-gradient(
@@ -2800,6 +2801,21 @@ blockquote {
   transition: opacity 0.4s;
 }
 
+.project-visual::before {
+  content: "";
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background-image:
+    radial-gradient(circle, rgba(255, 227, 164, 0.9) 0 1px, transparent 1.8px),
+    radial-gradient(circle, rgba(180, 224, 240, 0.72) 0 1px, transparent 1.8px);
+  background-position: 0 0, 43px 31px;
+  background-size: 86px 86px, 119px 119px;
+  transition: opacity 0.45s ease;
+}
+
 .project-visual img {
   width: 100%;
   height: 100%;
@@ -2808,6 +2824,23 @@ blockquote {
   transition:
     transform 0.9s cubic-bezier(0.2, 0.8, 0.2, 1),
     filter 0.7s;
+}
+
+.project-visual > .project-thumbnail {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  display: block;
+  object-fit: cover;
+  transform: perspective(1000px)
+    rotateX(var(--thumbnail-rotate-x, 0deg))
+    rotateY(var(--thumbnail-rotate-y, 0deg))
+    scale(1.015);
+  transform-style: preserve-3d;
+  filter: saturate(0.9) contrast(1.05);
+  transition:
+    transform 0.75s cubic-bezier(0.2, 0.8, 0.2, 1),
+    filter 0.6s ease;
 }
 
 .game-artwork {
@@ -3461,9 +3494,64 @@ blockquote {
   }
 }
 
-.project-visual:hover img {
-  filter: saturate(0.9) contrast(1.06);
-  transform: scale(1.045);
+@media (hover: hover) and (pointer: fine) {
+  .project-visual:hover,
+  .project-visual:focus-visible {
+    border-color: rgba(224, 190, 119, 0.72);
+    box-shadow:
+      0 0 0 1px rgba(224, 190, 119, 0.16),
+      0 0 34px rgba(196, 154, 86, 0.22),
+      0 18px 48px rgba(0, 0, 0, 0.3);
+  }
+
+  .project-visual:hover::before,
+  .project-visual:focus-visible::before {
+    opacity: 0.58;
+    animation: projectThumbnailParticles 4s ease-in-out infinite;
+  }
+
+  .project-visual:hover > .project-thumbnail,
+  .project-visual:focus-visible > .project-thumbnail {
+    filter: saturate(1.02) contrast(1.08) brightness(1.04);
+    transform: perspective(1000px)
+      rotateX(var(--thumbnail-rotate-x, 0deg))
+      rotateY(var(--thumbnail-rotate-y, 0deg))
+      scale(1.055);
+    animation: projectThumbnailFloat 5s ease-in-out infinite;
+  }
+}
+
+@keyframes projectThumbnailParticles {
+  0%,
+  100% {
+    background-position: 0 0, 43px 31px;
+  }
+  50% {
+    background-position: 0 -54px, 43px -45px;
+  }
+}
+
+@keyframes projectThumbnailFloat {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  50% {
+    translate: 0 -4px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .project-visual > .project-thumbnail {
+    transform: none;
+    animation: none;
+    transition: none;
+  }
+
+  .project-visual::before {
+    animation: none;
+    transition: none;
+  }
 }
 
 .project-open {
@@ -7258,6 +7346,192 @@ body.knowledge-odyssey-page {
   overflow-x: clip !important;
   overflow-y: auto !important;
   overscroll-behavior-y: auto !important;
+}
+
+.skills .skill-node {
+  isolation: isolate;
+}
+
+.skills .skill-node:not(:hover):not(:focus) {
+  box-shadow:
+    0 0 18px rgba(196, 128, 62, 0.1),
+    inset 0 0 22px rgba(205, 132, 66, 0.055);
+}
+
+.skills .skill-node::before,
+.skills .skill-node::after {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  content: "";
+  pointer-events: none;
+}
+
+.skills .skill-node::before {
+  z-index: 0;
+  background:
+    radial-gradient(ellipse at 4% 2%, rgba(245, 170, 83, 0.18), transparent 54%),
+    radial-gradient(ellipse at 96% 100%, rgba(185, 78, 35, 0.13), transparent 55%),
+    linear-gradient(118deg, rgba(247, 185, 99, 0.035), transparent 42%, rgba(225, 112, 55, 0.045));
+  opacity: 0.66;
+}
+
+.skills .skill-node::after {
+  z-index: 1;
+  background: linear-gradient(
+    112deg,
+    transparent 39%,
+    rgba(255, 203, 122, 0.025) 46%,
+    rgba(255, 236, 187, 0.11) 50%,
+    rgba(236, 135, 67, 0.045) 54%,
+    transparent 62%
+  );
+  opacity: 0.66;
+  transform: translate3d(-105%, 0, 0);
+  animation: skillGlassSweep 12s ease-in-out infinite alternate;
+  animation-delay: calc(var(--node, 0) * -1.35s);
+}
+
+.skills .skill-node > i {
+  z-index: 3;
+  background: #d7a65d;
+  box-shadow:
+    0 0 8px rgba(255, 203, 122, 0.85),
+    0 0 17px rgba(226, 115, 48, 0.68);
+}
+
+.skills .skill-node > span:not(.skill-energy-orbit),
+.skills .skill-node > strong,
+.skills .skill-node > small {
+  position: relative;
+  z-index: 3;
+}
+
+.skill-energy-orbit {
+  position: absolute;
+  z-index: 2;
+  inset: -1px;
+  display: block;
+  margin: 0;
+  overflow: visible;
+  border: 1px solid rgba(221, 165, 86, 0.2);
+  border-radius: inherit;
+  color: inherit;
+  font-size: initial;
+  letter-spacing: normal;
+  pointer-events: none;
+  text-transform: none;
+}
+
+.skill-energy-orbit::before,
+.skill-energy-orbit::after {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  content: "";
+  pointer-events: none;
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+}
+
+.skill-energy-orbit::before {
+  padding: 1px;
+  background: conic-gradient(
+    from 18deg,
+    rgba(196, 145, 78, 0.06),
+    rgba(255, 190, 96, 0.42) 14%,
+    rgba(255, 120, 47, 0.15) 31%,
+    rgba(196, 145, 78, 0.04) 48%,
+    rgba(255, 209, 133, 0.3) 68%,
+    rgba(196, 145, 78, 0.06)
+  );
+  opacity: 0.8;
+}
+
+.skill-energy-orbit::after {
+  inset: -2px;
+  padding: 5px;
+  background: conic-gradient(
+    from 205deg,
+    transparent 0 9%,
+    rgba(255, 139, 54, 0.12) 24%,
+    rgba(255, 191, 101, 0.34) 48%,
+    rgba(235, 119, 46, 0.12) 73%,
+    transparent 91% 100%
+  );
+  filter: blur(4px);
+  opacity: 0.62;
+}
+
+.skill-orbit-track {
+  position: absolute;
+  inset: 0;
+  padding: 1px;
+  overflow: hidden;
+  border-radius: inherit;
+  filter: drop-shadow(0 0 3px rgba(242, 134, 54, 0.42));
+  pointer-events: none;
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+}
+
+.skill-orbit-field {
+  position: absolute;
+  inset: 0;
+  display: block;
+  margin: 0;
+  border-radius: inherit;
+  background: conic-gradient(
+    from 0deg,
+    transparent 0 9%,
+    rgba(255, 131, 49, 0.12) 13%,
+    rgba(255, 164, 70, 0.32) 16%,
+    rgba(255, 238, 188, 0.95) 19%,
+    rgba(255, 146, 52, 0.68) 21%,
+    rgba(255, 129, 48, 0.12) 25%,
+    transparent 32% 57%,
+    rgba(255, 166, 75, 0.12) 62%,
+    rgba(255, 211, 136, 0.5) 65%,
+    rgba(255, 245, 204, 0.9) 67%,
+    rgba(255, 135, 49, 0.28) 70%,
+    transparent 76% 100%
+  );
+  transform-origin: center;
+  animation: skillOrbitTurn calc(5.2s + var(--node, 0) * 0.34s) linear infinite;
+  animation-delay: calc(var(--node, 0) * -0.78s);
+}
+
+@keyframes skillOrbitTurn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes skillGlassSweep {
+  from {
+    transform: translate3d(-105%, 0, 0);
+  }
+  to {
+    transform: translate3d(105%, 0, 0);
+  }
+}
+
+.skills.scene-active .skill-node::before,
+.skills.scene-active .skill-node::after,
+.skills.scene-active .skill-orbit-field {
+  animation-play-state: running;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skills .skill-node::before,
+  .skills .skill-node::after,
+  .skill-orbit-field {
+    animation: none !important;
+  }
 }
 
 body.knowledge-odyssey-page .knowledge-game {
