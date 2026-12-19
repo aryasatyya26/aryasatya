@@ -108,7 +108,7 @@
   overflow: hidden;
   pointer-events: none;
   opacity: 1;
-  background: #08060a url("/madara-poster.jpg") center / cover no-repeat;
+  background: #08060a url("/madara-poster.jpg?v=2") center / cover no-repeat;
   transition: opacity 350ms ease;
 }
 

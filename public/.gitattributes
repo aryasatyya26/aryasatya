@@ -15,3 +15,5 @@ Guilding.mp3 -filter -diff -merge -text
 Bomb.mp3 -filter -diff -merge -text
 Dont.mp3 -filter -diff -merge -text
 punch.mp3 -filter -diff -merge -text
+madara.mp4 -filter -diff -merge -text
+madara-poster.jpg -filter -diff -merge -text
