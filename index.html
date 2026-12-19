@@ -1,88 +1,59 @@
 <!doctype html>
-<html lang="<!-- figma:lang -->" data-palette="original">
+<html lang="<!-- figma:lang -->">
   <head>
     <!-- figma:head-start -->
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#05080c" />
-    <link rel="preload" href="/fire-bg-poster.jpg?v=2" as="image" fetchpriority="high" />
-    <link rel="preload" href="/boxerOf-poster.png?v=2" as="image" fetchpriority="high" />
-    <link rel="preload" href="/boxerOf.glb" as="fetch" fetchpriority="high" crossorigin />
+    <link rel="preload" href="/madara-poster.jpg" as="image" fetchpriority="high" />
     <link rel="icon" type="image/svg+xml" href="/an-mark.svg" />
     <title>ARYASATYA NARYAMA — Portfolio</title>
     <style>
       body { margin: 0; background: #080a0c; }
       #root { min-height: 100vh; }
-      #fire-background {
+      #madara-background {
         position: fixed;
         inset: 0;
         z-index: 0;
         overflow: hidden;
         pointer-events: none;
-        background: #0a0a0c;
+        background: #08060a url("/madara-poster.jpg") center / cover no-repeat;
       }
-      #fire-background > video {
+      #madara-background > video {
+        display: block;
         width: 100%;
         height: 100%;
         object-fit: cover;
-        opacity: 1;
-        mix-blend-mode: screen;
+        opacity: 0;
+        transition: opacity 500ms ease;
       }
-      #fire-background > .fire-background-overlay {
-        position: absolute;
-        inset: 0;
-        background: linear-gradient(90deg, rgba(10, 10, 12, 0.68), rgba(10, 10, 12, 0.28), transparent);
-      }
+      #madara-background > video.is-ready { opacity: 1; }
+      #madara-background.is-static > video { display: none; }
+      #madara-background.is-inactive { opacity: 0; }
       #root {
         position: relative;
         z-index: 1;
-      }
-      .boot-screen {
-        position: fixed;
-        inset: 0;
-        overflow: hidden;
-        background:
-          linear-gradient(90deg, rgba(10, 10, 12, 0.76), rgba(10, 10, 12, 0.32) 52%, transparent),
-          radial-gradient(ellipse at 68% 64%, rgba(80, 35, 18, 0.26), transparent 42%);
-      }
-      .boot-screen__fighter {
-        position: absolute;
-        inset: 0;
-        width: 100%;
-        height: 100%;
-        object-fit: cover;
-        pointer-events: none;
-        transform-origin: 50% 68%;
-        animation: fighter-poster-idle 2s ease-in-out infinite;
-      }
-      @keyframes fighter-poster-idle {
-        0%, 100% { transform: translate3d(0, 0, 0) scale(1) rotate(0deg); }
-        50% { transform: translate3d(0.6%, -2%, 0) scale(1.035) rotate(0.45deg); }
-      }
-      @media (prefers-reduced-motion: reduce) {
-        .boot-screen__fighter { animation: none; }
       }
     </style>
     <!-- figma:head-end -->
   </head>
   <body>
     <!-- figma:body-start -->
-    <div id="fire-background" class="fire-background" aria-hidden="true">
+    <div id="madara-background" aria-hidden="true">
       <video
-        id="fire-background-video"
+        id="madara-background-video"
+        autoplay
         loop
         muted
         playsinline
-        preload="none"
-        poster="/fire-bg-poster.jpg?v=2"
-        src="/fire-bg.mp4"
-      ></video>
-      <div class="fire-background-overlay"></div>
+        preload="auto"
+        poster="/madara-poster.jpg"
+      >
+        <source src="/madara.mp4?v=2" type="video/mp4" />
+      </video>
+      <div class="madara-background-overlay"></div>
     </div>
     <div id="root">
-      <div class="boot-screen" aria-hidden="true">
-        <img class="boot-screen__fighter" src="/boxerOf-poster.png?v=2" alt="" />
-      </div>
     </div>
     <script type="module" src="/src/main.tsx"></script>
     <!-- figma:body-end -->

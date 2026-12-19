@@ -9,9 +9,6 @@ import {
   useState,
 } from "react";
 import Lenis from "lenis";
-import * as THREE from "three";
-import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 
 type Project = {
   title: string;
@@ -202,38 +199,6 @@ const journey = [
 ];
 
 const navItems = ["home", "about", "skills", "projects", "journey", "contact"];
-const HOME_WELCOME_DURATION = 1300;
-const SCENE_TRANSITION_DURATION = 1200;
-const STORY_CAMERA_VIEWS = [
-  { azimuth: 0, distance: 3.35, height: 1.38, targetX: -0.18, targetY: 0.72, fov: 27 },
-  { azimuth: 34, distance: 4.35, height: 1.48, targetX: 0.18, targetY: 0.58, fov: 27 },
-  { azimuth: 78, distance: 4.55, height: 1.52, targetX: -0.08, targetY: 0.62, fov: 27 },
-  { azimuth: 8, distance: 3.55, height: 1.62, targetX: 0.22, targetY: 0.68, fov: 26 },
-  { azimuth: 145, distance: 4.75, height: 1.48, targetX: 0.08, targetY: 0.48, fov: 27 },
-  { azimuth: -28, distance: 4.15, height: 1.32, targetX: -0.12, targetY: 0.58, fov: 27 },
-] as const;
-const SECTION_ANIMATION_SPEEDS = [0.72, 0.38, 0.48, 0.82, 0.42, 0.34];
-const SECTION_CHARACTER_YAWS = [
-  0,
-  THREE.MathUtils.degToRad(24),
-  THREE.MathUtils.degToRad(-16),
-  THREE.MathUtils.degToRad(12),
-  THREE.MathUtils.degToRad(-28),
-  THREE.MathUtils.degToRad(8),
-];
-const SECTION_CHARACTER_X = [-0.05, 0.42, -0.28, 0.58, -0.36, -0.18];
-
-function isLowPowerDevice() {
-  const deviceMemory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
-  const saveData = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection
-    ?.saveData;
-
-  return (
-    navigator.hardwareConcurrency <= 4 ||
-    (typeof deviceMemory === "number" && deviceMemory <= 4) ||
-    saveData === true
-  );
-}
 
 function Icon({
   name,
@@ -338,41 +303,49 @@ function Bird({ className = "" }: { className?: string }) {
   );
 }
 
-const FireBackground = memo(function FireBackground({
+const MadaraBackground = memo(function MadaraBackground({
   enabled,
 }: {
   enabled: boolean;
 }) {
   useEffect(() => {
-    const background = document.getElementById("fire-background");
-    const video = document.getElementById("fire-background-video");
+    const background = document.getElementById("madara-background");
+    const video = document.getElementById("madara-background-video");
     if (!background || !(video instanceof HTMLVideoElement)) {
-      console.error("The persistent fire background element is missing.");
+      console.error("The persistent Madara background element is missing.");
       return;
     }
 
-    background.hidden = !enabled;
-    const useStaticBackground =
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches || isLowPowerDevice();
-    background.classList.toggle("fire-background-static", useStaticBackground);
-    if (!enabled || useStaticBackground) {
-      video.pause();
-      return;
-    }
+    const useStaticBackground = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    background.classList.toggle("is-inactive", !enabled);
+    background.classList.toggle("is-static", useStaticBackground);
+    video.preload = enabled && !useStaticBackground ? "auto" : "none";
+    video.autoplay = enabled && !useStaticBackground;
 
+    const showVideo = () => video.classList.add("is-ready");
     const resumePlayback = () => {
-      if (document.visibilityState !== "visible" || !video.paused) return;
+      if (!enabled || useStaticBackground || document.visibilityState !== "visible" || !video.paused) {
+        return;
+      }
       void video.play().catch((error: unknown) => {
-        console.error("Unable to play the fire background video.", error);
+        if (document.visibilityState === "visible" && enabled) {
+          console.error("Unable to play the Madara background video.", error);
+        }
       });
     };
 
+    video.addEventListener("loadeddata", showVideo);
     video.addEventListener("pause", resumePlayback);
     video.addEventListener("canplay", resumePlayback);
     document.addEventListener("visibilitychange", resumePlayback);
-    resumePlayback();
+    if (!enabled || useStaticBackground) {
+      video.pause();
+    } else {
+      resumePlayback();
+    }
 
     return () => {
+      video.removeEventListener("loadeddata", showVideo);
       video.removeEventListener("pause", resumePlayback);
       video.removeEventListener("canplay", resumePlayback);
       document.removeEventListener("visibilitychange", resumePlayback);
@@ -523,1060 +496,6 @@ const BirdCursor = memo(function BirdCursor() {
     </div>
   );
 });
-
-function disposeThreeObject(root: THREE.Object3D) {
-  root.traverse((object) => {
-    if (!(object instanceof THREE.Mesh)) return;
-    object.geometry.dispose();
-    const materials = Array.isArray(object.material) ? object.material : [object.material];
-    materials.forEach((material) => {
-      Object.values(material).forEach((value) => {
-        if (value instanceof THREE.Texture) value.dispose();
-      });
-      material.dispose();
-    });
-  });
-}
-
-function prepareEntranceTextures(root: THREE.Object3D, maxDimension = 1024) {
-  const processed = new Set<THREE.Texture>();
-  const resizedImages = new Map<CanvasImageSource, HTMLCanvasElement>();
-
-  root.traverse((object) => {
-    if (!(object instanceof THREE.Mesh)) return;
-    const materials = Array.isArray(object.material) ? object.material : [object.material];
-    materials.forEach((material) => {
-      Object.values(material).forEach((value) => {
-        if (!(value instanceof THREE.Texture) || processed.has(value)) return;
-        processed.add(value);
-
-        const image = value.image as
-          | (CanvasImageSource & { width?: number; height?: number; close?: () => void })
-          | null;
-        if (!image?.width || !image.height || Math.max(image.width, image.height) <= maxDimension) {
-          return;
-        }
-
-        const resizedImage = resizedImages.get(image);
-        if (resizedImage) {
-          value.image = resizedImage;
-          value.needsUpdate = true;
-          return;
-        }
-
-        const scale = maxDimension / Math.max(image.width, image.height);
-        const canvas = document.createElement("canvas");
-        canvas.width = Math.round(image.width * scale);
-        canvas.height = Math.round(image.height * scale);
-        const context = canvas.getContext("2d");
-        if (!context) throw new Error("Unable to create a texture canvas for the entrance model.");
-        context.drawImage(image, 0, 0, canvas.width, canvas.height);
-        value.image = canvas;
-        value.needsUpdate = true;
-        resizedImages.set(image, canvas);
-        image.close?.();
-      });
-    });
-  });
-}
-
-function PersistentCharacterWorld({
-  entered,
-  introVisible,
-  entryTransition,
-  returnTransition,
-  section,
-  sectionIndex,
-  activeSectionRef,
-  onEnter,
-  suspended,
-  renderFrameCounter,
-}: {
-  entered: boolean;
-  introVisible: boolean;
-  entryTransition: boolean;
-  returnTransition: boolean;
-  section: string;
-  sectionIndex: number;
-  activeSectionRef: { current: string };
-  onEnter: () => void;
-  suspended: boolean;
-  renderFrameCounter: { current: number };
-}) {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const posterRef = useRef<HTMLImageElement>(null);
-  const frameRef = useRef(0);
-  const animateRef = useRef<((now: number) => void) | null>(null);
-  const resetAnimationClockRef = useRef<() => void>(() => {});
-  const sectionStateRef = useRef({
-    entered,
-    introVisible,
-    sectionIndex,
-    returnTransition,
-    suspended,
-  });
-  const onEnterRef = useRef(onEnter);
-  const beginEntryRef = useRef<() => void>(() => {});
-  const entryStartProgressRef = useRef(0);
-  const [loadState, setLoadState] = useState<"loading" | "ready" | "error">("loading");
-  const [approachProgress, setApproachProgress] = useState(0);
-  const [isEntering, setIsEntering] = useState(false);
-  const [retryCount, setRetryCount] = useState(0);
-  const isEnteringRef = useRef(false);
-  sectionStateRef.current = {
-    entered,
-    introVisible,
-    sectionIndex,
-    returnTransition,
-    suspended,
-  };
-  onEnterRef.current = onEnter;
-
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-
-    let active = true;
-    let modelLoadSettled = false;
-    let renderer: THREE.WebGLRenderer;
-    let model: THREE.Group | null = null;
-    let mixer: THREE.AnimationMixer | null = null;
-    let action: THREE.AnimationAction | null = null;
-    let idleSpine: THREE.Object3D | null = null;
-    let idleHead: THREE.Object3D | null = null;
-    let idleHeadBaseY = 0;
-    let idleHeadBaseZ = 0;
-    let clipDuration = 0;
-    let modelBaseY = 0;
-    let initialDistance = 9;
-    let cameraInitialized = false;
-    let entryStartedAt: number | null = null;
-    let returnStartedAt: number | null = null;
-    let wasReturning = false;
-    let oneShotEndsAt = 0;
-    let lastProgressUpdate = 0;
-    let animationWeight = 0;
-    let entranceAnimationPlayed = false;
-    let idleAnimationLoopStarted = false;
-    let modelFrameRendered = false;
-    let previousFrameTime = performance.now();
-    let nextRenderTime = previousFrameTime;
-    let qualitySampleStartedAt = previousFrameTime;
-    let qualityFrameCount = 0;
-    let qualityFrameDuration = 0;
-    let previousSectionIndex = sectionIndex;
-    let manualYaw = 0;
-    let dragging = false;
-    let pointerStart: {
-      id: number;
-      x: number;
-      y: number;
-      lastX: number;
-      moved: boolean;
-      type: string;
-    } | null = null;
-    const cameraTarget = new THREE.Vector3();
-    const entryStartPosition = new THREE.Vector3();
-    const entryStartTarget = new THREE.Vector3();
-    const returnStartPosition = new THREE.Vector3();
-    const returnStartTarget = new THREE.Vector3();
-    const entrancePosition = new THREE.Vector3();
-    const entranceTarget = new THREE.Vector3();
-    const desiredPosition = new THREE.Vector3();
-    const desiredTarget = new THREE.Vector3();
-    const pointer = new THREE.Vector2();
-    const raycaster = new THREE.Raycaster();
-    const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 100);
-    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const lowPowerDevice = isLowPowerDevice();
-    const renderFrameInterval = 1000 / (lowPowerDevice ? 30 : 60);
-    const renderFrameTolerance = 1;
-    const pixelRatioCap = lowPowerDevice
-      ? 0.68
-      : window.innerWidth <= 680
-        ? 0.72
-        : 0.85;
-    const initialPixelRatio = Math.min(window.devicePixelRatio || 1, pixelRatioCap);
-    const minPixelRatio = Math.min(initialPixelRatio, 0.55);
-    const resetAnimationClock = () => {
-      previousFrameTime = performance.now();
-      nextRenderTime = previousFrameTime;
-      qualitySampleStartedAt = previousFrameTime;
-      qualityFrameCount = 0;
-      qualityFrameDuration = 0;
-    };
-    resetAnimationClockRef.current = resetAnimationClock;
-    const settleModelLoad = (state: "ready" | "error") => {
-      if (!active || modelLoadSettled) return;
-      modelLoadSettled = true;
-      setLoadState(state);
-    };
-
-    const hemisphereLight = new THREE.HemisphereLight(0xc9d9e3, 0x1b1110, 1.8);
-    scene.add(hemisphereLight);
-    const keyLight = new THREE.DirectionalLight(0xffe6c1, 3.2);
-    keyLight.position.set(3.5, 4, 5);
-    scene.add(keyLight);
-    const rimLight = new THREE.DirectionalLight(0x779bb3, 2.5);
-    rimLight.position.set(-4, 2, -3);
-    scene.add(rimLight);
-
-    try {
-      renderer = new THREE.WebGLRenderer({
-        canvas,
-        alpha: true,
-        antialias: false,
-        powerPreference: "high-performance",
-      });
-      renderer.setPixelRatio(initialPixelRatio);
-      renderer.outputColorSpace = THREE.SRGBColorSpace;
-      renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 1.15;
-      renderer.setClearColor(0x000000, 0);
-    } catch (error) {
-      console.error("Unable to initialize the persistent 3D scene.", error);
-      settleModelLoad("error");
-      return () => {
-        active = false;
-      };
-    }
-
-    const resize = () => {
-      if (!active) return;
-      const width = Math.max(canvas.clientWidth, 1);
-      const height = Math.max(canvas.clientHeight, 1);
-      renderer.setSize(width, height, false);
-      camera.aspect = width / height;
-      camera.updateProjectionMatrix();
-      if (model) {
-        const bounds = new THREE.Box3().setFromObject(model, true);
-        const size = bounds.getSize(new THREE.Vector3());
-        const verticalDistance =
-          size.y / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
-        const horizontalDistance =
-          size.x / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect);
-        initialDistance = Math.max(verticalDistance, horizontalDistance) * 1.38;
-        if (!cameraInitialized) {
-          camera.position.set(0, 0, initialDistance);
-          cameraInitialized = true;
-        }
-        camera.lookAt(cameraTarget);
-      }
-    };
-
-    camera.position.set(0, 0, initialDistance);
-    resize();
-    const beginEntry = () => {
-      if (
-        isEnteringRef.current ||
-        sectionStateRef.current.returnTransition
-      ) {
-        return;
-      }
-      isEnteringRef.current = true;
-      entryStartedAt = performance.now();
-      returnStartedAt = null;
-      manualYaw = 0;
-      dragging = false;
-      entryStartProgressRef.current = 0;
-      setApproachProgress(0);
-      entryStartPosition.copy(camera.position);
-      entryStartTarget.copy(cameraTarget);
-      entryStartProgressRef.current = 0;
-      setIsEntering(true);
-      onEnterRef.current();
-    };
-    beginEntryRef.current = beginEntry;
-
-    const updatePointerPosition = (event: PointerEvent) => {
-      const bounds = canvas.getBoundingClientRect();
-      pointer.set(
-        ((event.clientX - bounds.left) / bounds.width) * 2 - 1,
-        -((event.clientY - bounds.top) / bounds.height) * 2 + 1,
-      );
-      raycaster.setFromCamera(pointer, camera);
-    };
-    const onPointerDown = (event: PointerEvent) => {
-      if (!model || event.button !== 0 || pointerStart) return;
-      if (
-        event.target instanceof Element &&
-        event.target.closest(
-          "button, a, input, textarea, select, .site-header, .music-player, .project-modal, .game-overlay",
-        )
-      ) {
-        return;
-      }
-      updatePointerPosition(event);
-      if (raycaster.intersectObject(model, true).length === 0) return;
-      pointerStart = {
-        id: event.pointerId,
-        x: event.clientX,
-        y: event.clientY,
-        lastX: event.clientX,
-        moved: false,
-        type: event.pointerType,
-      };
-      canvas.style.cursor = "grabbing";
-    };
-    const onPointerMove = (event: PointerEvent) => {
-      if (!pointerStart || event.pointerId !== pointerStart.id || !model) return;
-      const deltaX = event.clientX - pointerStart.lastX;
-      const totalX = event.clientX - pointerStart.x;
-      const totalY = event.clientY - pointerStart.y;
-      if (
-        pointerStart.type === "touch" &&
-        !dragging &&
-        Math.abs(totalY) > Math.abs(totalX) * 1.15
-      ) {
-        pointerStart = null;
-        return;
-      }
-      if (Math.abs(totalX) + Math.abs(totalY) > 6) {
-        pointerStart.moved = true;
-        dragging = true;
-      }
-      if (dragging) {
-        if (event.cancelable) event.preventDefault();
-        manualYaw += deltaX * 0.008;
-        model.rotation.y = manualYaw;
-      }
-      pointerStart.lastX = event.clientX;
-    };
-    const onPointerUp = (event: PointerEvent) => {
-      if (!pointerStart || event.pointerId !== pointerStart.id) return;
-      if (!pointerStart.moved && model) {
-        const state = sectionStateRef.current;
-        if (state.entered && state.sectionIndex === 0 && action && clipDuration > 0) {
-          oneShotEndsAt = performance.now() + Math.min(clipDuration, 1.05) * 1000;
-          action.reset();
-          action.setLoop(THREE.LoopOnce, 1);
-          action.clampWhenFinished = true;
-          action.play();
-        } else if (state.entered && state.sectionIndex > 0) {
-          manualYaw += 0.14;
-        }
-      }
-      pointerStart = null;
-      dragging = false;
-      canvas.style.cursor = "grab";
-    };
-    const onPointerCancel = () => {
-      pointerStart = null;
-      dragging = false;
-      canvas.style.cursor = "grab";
-    };
-    window.addEventListener("pointerdown", onPointerDown);
-    window.addEventListener("pointermove", onPointerMove, { passive: false });
-    window.addEventListener("pointerup", onPointerUp);
-    window.addEventListener("pointercancel", onPointerCancel);
-
-    const loader = new GLTFLoader();
-    loader.setMeshoptDecoder(MeshoptDecoder);
-    loader.load(
-      "/boxerOf.glb",
-      (gltf) => {
-        if (!active) {
-          disposeThreeObject(gltf.scene);
-          return;
-        }
-
-        try {
-          prepareEntranceTextures(gltf.scene, lowPowerDevice ? 768 : 1024);
-        } catch (error) {
-          console.error("Unable to prepare textures for public/boxerOf.glb.", error);
-          disposeThreeObject(gltf.scene);
-          settleModelLoad("error");
-          return;
-        }
-        gltf.scene.traverse((object) => {
-          if (!(object instanceof THREE.Mesh)) return;
-          const materials = Array.isArray(object.material) ? object.material : [object.material];
-          materials.forEach((material) => {
-            if (
-              material instanceof THREE.MeshStandardMaterial &&
-              (material.name === "Mask.002" || material.name === "Helmet.001")
-            ) {
-              material.emissive = new THREE.Color(0xff9a32);
-              material.emissiveIntensity = 0.08;
-            }
-          });
-        });
-
-        model = new THREE.Group();
-        model.add(gltf.scene);
-        model.updateMatrixWorld(true);
-        const bounds = new THREE.Box3().setFromObject(model, true);
-        const size = bounds.getSize(new THREE.Vector3());
-        if (!Number.isFinite(size.y) || size.y <= 0) {
-          console.error("The portfolio character has invalid dimensions.");
-          disposeThreeObject(model);
-          model = null;
-          settleModelLoad("error");
-          return;
-        }
-        const scale = 3.45 / size.y;
-        const normalizedCenter = bounds.getCenter(new THREE.Vector3()).multiplyScalar(scale);
-        model.scale.setScalar(scale);
-        model.position.sub(normalizedCenter);
-        modelBaseY = model.position.y;
-        scene.add(model);
-        resize();
-
-        if (gltf.animations.length > 0) {
-          mixer = new THREE.AnimationMixer(gltf.scene);
-          const clip = gltf.animations[0];
-          clip.resetDuration();
-          clipDuration = clip.duration;
-          action = mixer.clipAction(clip);
-          action.setEffectiveWeight(0);
-        }
-        idleSpine = gltf.scene.getObjectByName("mixamorig:Spine2_04") ?? null;
-        idleHead = gltf.scene.getObjectByName("mixamorig:Head_06") ?? null;
-        if (idleHead) {
-          idleHeadBaseY = idleHead.rotation.y;
-          idleHeadBaseZ = idleHead.rotation.z;
-        }
-      },
-      undefined,
-      (error) => {
-        if (!active) return;
-        console.error("Unable to load public/boxerOf.glb.", error);
-        settleModelLoad("error");
-      },
-    );
-
-    const animate = (now: number) => {
-      if (!active) return;
-      if (document.visibilityState === "hidden" || sectionStateRef.current.suspended) {
-        resetAnimationClock();
-        frameRef.current = 0;
-        return;
-      }
-      frameRef.current = window.requestAnimationFrame(animate);
-      if (now < nextRenderTime - renderFrameTolerance) return;
-      const frameDuration = now - previousFrameTime;
-      const delta = Math.min(frameDuration / 1000, 0.05);
-      previousFrameTime = now;
-      nextRenderTime += renderFrameInterval;
-      if (nextRenderTime < now - renderFrameInterval) {
-        nextRenderTime = now + renderFrameInterval;
-      }
-      qualityFrameCount += 1;
-      qualityFrameDuration += frameDuration;
-      if (now - qualitySampleStartedAt >= 1600) {
-        const averageFrameDuration = qualityFrameDuration / qualityFrameCount;
-        const pixelRatio = renderer.getPixelRatio();
-        if (
-          averageFrameDuration > renderFrameInterval * 1.08 &&
-          pixelRatio > minPixelRatio
-        ) {
-          renderer.setPixelRatio(Math.max(minPixelRatio, pixelRatio - 0.1));
-          renderer.setSize(canvas.clientWidth, canvas.clientHeight, false);
-        }
-        qualitySampleStartedAt = now;
-        qualityFrameCount = 0;
-        qualityFrameDuration = 0;
-      }
-      const state = sectionStateRef.current;
-      if (state.returnTransition && !wasReturning) {
-        returnStartedAt = now;
-        entryStartedAt = null;
-        isEnteringRef.current = false;
-        manualYaw = 0;
-        dragging = false;
-        entryStartProgressRef.current = 0;
-        setApproachProgress(0);
-        setIsEntering(false);
-        returnStartPosition.copy(camera.position);
-        returnStartTarget.copy(cameraTarget);
-      }
-      wasReturning = state.returnTransition;
-      if (!state.entered && state.introVisible && entryStartedAt !== null) {
-        entryStartedAt = null;
-        isEnteringRef.current = false;
-        entryStartProgressRef.current = 0;
-        setApproachProgress(0);
-        setIsEntering(false);
-      }
-      state.sectionIndex = Math.max(0, navItems.indexOf(activeSectionRef.current));
-      if (state.sectionIndex !== previousSectionIndex) {
-        if (state.sectionIndex > 0 && clipDuration > 0) {
-          oneShotEndsAt = now + Math.min(clipDuration, 1.05) * 1000;
-        }
-        previousSectionIndex = state.sectionIndex;
-      }
-      const view = STORY_CAMERA_VIEWS[Math.min(state.sectionIndex, STORY_CAMERA_VIEWS.length - 1)];
-      const cameraDistance =
-        state.sectionIndex === 0 ? Math.max(initialDistance, view.distance) : view.distance;
-      const mobileScale =
-        window.innerWidth <= 680 && state.sectionIndex > 0
-          ? Math.max(1.16, (initialDistance * 1.2) / cameraDistance)
-          : 1;
-      const angle = THREE.MathUtils.degToRad(view.azimuth);
-      if (!state.entered && entryStartedAt === null) {
-        desiredTarget.set(0, 0, 0);
-        desiredPosition.set(0, 0, initialDistance);
-      } else {
-        desiredTarget.set(view.targetX, view.targetY, 0);
-        desiredPosition.set(
-          view.targetX + Math.sin(angle) * cameraDistance * mobileScale,
-          view.height,
-          Math.cos(angle) * cameraDistance * mobileScale,
-        );
-      }
-
-      if (returnStartedAt !== null) {
-        const duration = reducedMotion ? 300 : SCENE_TRANSITION_DURATION;
-        const progress = Math.min(1, (now - returnStartedAt) / duration);
-        const eased = progress * progress * (3 - 2 * progress);
-        entrancePosition.set(0, 0, initialDistance);
-        entranceTarget.set(0, 0, 0);
-        camera.position.lerpVectors(returnStartPosition, entrancePosition, eased);
-        cameraTarget.lerpVectors(returnStartTarget, entranceTarget, eased);
-        if (progress === 1) returnStartedAt = null;
-      } else if (entryStartedAt !== null) {
-        const duration = reducedMotion ? 300 : SCENE_TRANSITION_DURATION;
-        const progress = Math.min(1, (now - entryStartedAt) / duration);
-        const eased = progress * progress * (3 - 2 * progress);
-        camera.position.lerpVectors(entryStartPosition, desiredPosition, eased);
-        cameraTarget.lerpVectors(entryStartTarget, desiredTarget, eased);
-        if (now - lastProgressUpdate > 45 || progress === 1) {
-          lastProgressUpdate = now;
-          entryStartProgressRef.current = Math.round(progress * 100);
-          setApproachProgress(entryStartProgressRef.current);
-        }
-        if (progress === 1) {
-          entryStartedAt = null;
-          isEnteringRef.current = false;
-          setIsEntering(false);
-        }
-      } else {
-        const cameraEase = 1 - Math.exp(-delta * (reducedMotion ? 12 : 2.1));
-        camera.position.lerp(desiredPosition, cameraEase);
-        cameraTarget.lerp(desiredTarget, cameraEase);
-      }
-      camera.lookAt(cameraTarget);
-
-      if (model) {
-        const isHomeSection = state.sectionIndex === 0;
-        const entranceAnimationPending = isHomeSection && !entranceAnimationPlayed;
-        const homeIdleAnimationActive =
-          isHomeSection && entranceAnimationPlayed && !reducedMotion;
-        const shouldAnimate =
-          entranceAnimationPending ||
-          homeIdleAnimationActive ||
-          entryStartedAt !== null ||
-          oneShotEndsAt > now;
-        if (action && mixer) {
-          const canStartAnimation = shouldAnimate && !action.isRunning();
-          if (canStartAnimation && !action.isRunning()) {
-            action.reset();
-            action.enabled = true;
-            action.paused = false;
-            const loopAtHome = isHomeSection && !reducedMotion;
-            action.setLoop(
-              loopAtHome ? THREE.LoopRepeat : THREE.LoopOnce,
-              loopAtHome ? Infinity : 1,
-            );
-            action.clampWhenFinished = !loopAtHome;
-            action.play();
-            if (!modelFrameRendered) {
-              animationWeight = 1;
-              action.setEffectiveWeight(1);
-            }
-            if (entranceAnimationPending) {
-              entranceAnimationPlayed = true;
-              idleAnimationLoopStarted = loopAtHome;
-            }
-          }
-          if (action.isRunning() || animationWeight > 0.005) {
-            const targetWeight = shouldAnimate && action.isRunning() ? 1 : 0;
-            const weightEase = 1 - Math.exp(-delta * (targetWeight > 0 ? 2.6 : 1.9));
-            animationWeight += (targetWeight - animationWeight) * weightEase;
-            action.setEffectiveWeight(animationWeight);
-            if (
-              animationWeight < 0.005 &&
-              (!shouldAnimate || !action.isRunning()) &&
-              !idleAnimationLoopStarted
-            ) {
-              action.stop();
-              animationWeight = 0;
-            } else {
-              action.setEffectiveTimeScale(
-                SECTION_ANIMATION_SPEEDS[state.sectionIndex] ?? SECTION_ANIMATION_SPEEDS[0],
-              );
-              mixer.update(delta);
-            }
-          }
-        }
-
-        if (!reducedMotion) {
-          const breath = Math.sin(now * 0.0018);
-          if (idleSpine) idleSpine.scale.y = 1 + breath * 0.02;
-          if (idleHead) {
-            idleHead.rotation.y = idleHeadBaseY + Math.sin(now * 0.0008) * 0.065;
-            idleHead.rotation.z = idleHeadBaseZ + Math.sin(now * 0.0011) * 0.03;
-          }
-        }
-
-        if (!dragging && manualYaw !== 0) {
-          manualYaw = reducedMotion ? 0 : manualYaw * Math.exp(-delta * 1.25);
-        }
-        const sectionYaw = SECTION_CHARACTER_YAWS[state.sectionIndex] ?? 0;
-        const idleYaw = !reducedMotion && !dragging ? Math.sin(now * 0.0009) * 0.09 : 0;
-        model.rotation.y = THREE.MathUtils.lerp(
-          model.rotation.y,
-          sectionYaw + manualYaw + idleYaw,
-          1 - Math.exp(-delta * (reducedMotion ? 12 : 2.4)),
-        );
-        const sectionPositionX = SECTION_CHARACTER_X[state.sectionIndex] ?? 0;
-        const idleShiftX =
-          !reducedMotion && !dragging ? Math.sin(now * 0.0012) * 0.045 : 0;
-        model.position.x = THREE.MathUtils.lerp(
-          model.position.x,
-          sectionPositionX + idleShiftX,
-          1 - Math.exp(-delta * (reducedMotion ? 12 : 1.8)),
-        );
-        const idleBobAmplitude = reducedMotion ? 0 : state.sectionIndex === 0 ? 0.02 : 0.014;
-        model.position.y =
-          modelBaseY +
-          Math.sin(now * 0.0018) * idleBobAmplitude;
-      }
-
-      if (model) {
-        renderer.render(scene, camera);
-        if (!modelFrameRendered) {
-          modelFrameRendered = true;
-          posterRef.current?.classList.add("is-ready");
-          settleModelLoad("ready");
-        }
-        renderFrameCounter.current += 1;
-      }
-    };
-    animateRef.current = animate;
-    frameRef.current = window.requestAnimationFrame(animate);
-
-    const handleVisibilityChange = () => {
-      if (document.hidden) {
-        window.cancelAnimationFrame(frameRef.current);
-        frameRef.current = 0;
-        return;
-      }
-      resetAnimationClock();
-      if (!sectionStateRef.current.suspended && !frameRef.current) {
-        frameRef.current = window.requestAnimationFrame(animate);
-      }
-    };
-    document.addEventListener("visibilitychange", handleVisibilityChange);
-
-    const resizeObserver = new ResizeObserver(resize);
-    resizeObserver.observe(canvas);
-    window.addEventListener("resize", resize);
-
-    return () => {
-      active = false;
-      beginEntryRef.current = () => {};
-      resetAnimationClockRef.current = () => {};
-      window.cancelAnimationFrame(frameRef.current);
-      frameRef.current = 0;
-      animateRef.current = null;
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
-      resizeObserver.disconnect();
-      window.removeEventListener("resize", resize);
-      window.removeEventListener("pointerdown", onPointerDown);
-      window.removeEventListener("pointermove", onPointerMove);
-      window.removeEventListener("pointerup", onPointerUp);
-      window.removeEventListener("pointercancel", onPointerCancel);
-      if (model) disposeThreeObject(model);
-      renderer.dispose();
-    };
-  }, [retryCount]);
-
-  useEffect(() => {
-    if (suspended) {
-      window.cancelAnimationFrame(frameRef.current);
-      frameRef.current = 0;
-      return;
-    }
-
-    if (
-      document.visibilityState !== "hidden" &&
-      !frameRef.current &&
-      animateRef.current
-    ) {
-      resetAnimationClockRef.current();
-      frameRef.current = window.requestAnimationFrame(animateRef.current);
-    }
-  }, [suspended]);
-
-  const beginEntry = () => beginEntryRef.current();
-  const retryModel = () => {
-    setLoadState("loading");
-    setApproachProgress(0);
-    setRetryCount((count) => count + 1);
-  };
-
-  return (
-    <div className="character-world" data-section={section}>
-      <img
-        ref={posterRef}
-        className={`character-world-poster${loadState === "ready" ? " is-ready" : ""}`}
-        src="/boxerOf-poster.png?v=2"
-        alt=""
-        aria-hidden="true"
-      />
-      <canvas
-        ref={canvasRef}
-        className="character-world-canvas"
-        aria-label="Interactive 3D portfolio character"
-      />
-      {introVisible && (
-        <div
-          className={[
-            entryTransition ? "intro-leaving" : "",
-            returnTransition ? "intro-returning" : "",
-          ]
-            .filter(Boolean)
-            .join(" ")}
-        >
-          <IntroPanel
-            loadState={loadState}
-            approachProgress={approachProgress}
-            isEntering={isEntering}
-            returnTransition={returnTransition}
-            onEnter={beginEntry}
-            onRetry={retryModel}
-          />
-        </div>
-      )}
-      {!introVisible && entered && (
-        <p className="character-interaction-hint" aria-hidden="true">
-          Drag the character to rotate
-        </p>
-      )}
-    </div>
-  );
-}
-
-function IntroPanel({
-  loadState,
-  approachProgress,
-  isEntering,
-  returnTransition,
-  onEnter,
-  onRetry,
-}: {
-  loadState: "loading" | "ready" | "error";
-  approachProgress: number;
-  isEntering: boolean;
-  returnTransition: boolean;
-  onEnter: () => void;
-  onRetry: () => void;
-}) {
-  const canEnter = loadState !== "loading" && !isEntering && !returnTransition;
-
-  return (
-    <div className={`intro${isEntering ? " is-entering" : ""}`} role="dialog" aria-label="Portfolio entrance">
-      <div className="intro-copy">
-        <p className="intro-kicker">Personal portfolio · 2026</p>
-        <h1>
-          Aryasatya
-          <span>Naryama</span>
-        </h1>
-        <p className="intro-title">Data analyst · Web developer · Creative thinker</p>
-      </div>
-
-      <div className="intro-controls" aria-live="polite">
-        {loadState === "error" ? (
-          <>
-            <button className="intro-enter-button" onClick={onEnter} disabled={!canEnter}>
-              <span>Let&apos;s fight</span>
-            </button>
-            <button className="intro-retry-button" onClick={onRetry}>
-              Retry 3D model
-            </button>
-          </>
-        ) : loadState === "ready" ? (
-          <>
-            {isEntering && (
-              <div
-                className="intro-progress"
-                role="progressbar"
-                aria-label="Entering portfolio"
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-valuenow={approachProgress}
-              >
-                <span style={{ width: `${approachProgress}%` }} />
-              </div>
-            )}
-            <button className="intro-enter-button" onClick={onEnter} disabled={!canEnter}>
-              <span>Let&apos;s fight</span>
-            </button>
-          </>
-        ) : (
-          <button className="intro-enter-button" onClick={onEnter} disabled={!canEnter}>
-            <span>Let&apos;s fight</span>
-          </button>
-        )}
-      </div>
-    </div>
-  );
-}
-
-function Intro({ onEnter }: { onEnter: () => void }) {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [loadState, setLoadState] = useState<"loading" | "ready" | "error">("loading");
-  const [loadProgress, setLoadProgress] = useState<number | null>(null);
-  const [approachProgress, setApproachProgress] = useState(0);
-  const [isEntering, setIsEntering] = useState(false);
-  const [retryCount, setRetryCount] = useState(0);
-  const isEnteringRef = useRef(false);
-
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-
-    let active = true;
-    let frame = 0;
-    let renderer: THREE.WebGLRenderer;
-    let model: THREE.Group | null = null;
-    let modelBaseY = 0;
-    let initialDistance = 6;
-    let approachStartedAt: number | null = null;
-    let lastProgressUpdate = 0;
-    const cameraTarget = new THREE.Vector3(0, 0, 0);
-    const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 100);
-    scene.add(new THREE.HemisphereLight(0xc9d9e3, 0x1b1110, 2.2));
-
-    const keyLight = new THREE.DirectionalLight(0xffe6c1, 3.2);
-    keyLight.position.set(3.5, 4, 5);
-    scene.add(keyLight);
-
-    const rimLight = new THREE.DirectionalLight(0x779bb3, 2.5);
-    rimLight.position.set(-4, 2, -3);
-    scene.add(rimLight);
-
-    const resize = () => {
-      if (!active) return;
-      const width = Math.max(canvas.clientWidth, 1);
-      const height = Math.max(canvas.clientHeight, 1);
-      renderer.setSize(width, height, false);
-      camera.aspect = width / height;
-      camera.updateProjectionMatrix();
-      if (model) {
-        const bounds = new THREE.Box3().setFromObject(model, true);
-        const size = bounds.getSize(new THREE.Vector3());
-        const verticalDistance = size.y / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
-        const horizontalDistance =
-          size.x / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect);
-        initialDistance = Math.max(verticalDistance, horizontalDistance) * 2.4;
-        if (!isEnteringRef.current) camera.position.z = initialDistance;
-        camera.lookAt(cameraTarget);
-      }
-    };
-
-    try {
-      renderer = new THREE.WebGLRenderer({
-        canvas,
-        alpha: true,
-        antialias: true,
-        powerPreference: "low-power",
-      });
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
-      renderer.outputColorSpace = THREE.SRGBColorSpace;
-      renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 1.15;
-      resize();
-    } catch (error) {
-      console.error("Unable to initialize the entrance 3D scene.", error);
-      setLoadState("error");
-      return;
-    }
-
-    const loader = new GLTFLoader();
-    loader.setMeshoptDecoder(MeshoptDecoder);
-    loader.load(
-      "/boxerOf.glb",
-      (gltf) => {
-        if (!active) {
-          disposeThreeObject(gltf.scene);
-          return;
-        }
-
-        try {
-          prepareEntranceTextures(gltf.scene);
-        } catch (error) {
-          console.error("Unable to prepare textures for public/boxerOf.glb.", error);
-          disposeThreeObject(gltf.scene);
-          setLoadState("error");
-          return;
-        }
-
-        model = new THREE.Group();
-        model.add(gltf.scene);
-        model.updateMatrixWorld(true);
-        const bounds = new THREE.Box3().setFromObject(model, true);
-        const size = bounds.getSize(new THREE.Vector3());
-        if (!Number.isFinite(size.y) || size.y <= 0) {
-          console.error("The entrance model has invalid dimensions.");
-          setLoadState("error");
-          return;
-        }
-        model.scale.setScalar(3.2 / size.y);
-        model.updateMatrixWorld(true);
-        const normalizedBounds = new THREE.Box3().setFromObject(model, true);
-        const normalizedCenter = normalizedBounds.getCenter(new THREE.Vector3());
-        model.position.sub(normalizedCenter);
-        modelBaseY = model.position.y;
-        scene.add(model);
-        resize();
-        setLoadProgress(100);
-        setLoadState("ready");
-      },
-      (event) => {
-        if (!active || !event.lengthComputable || event.total <= 0) return;
-        setLoadProgress(Math.min(99, Math.round((event.loaded / event.total) * 100)));
-      },
-      (error) => {
-        if (!active) return;
-        console.error("Unable to load public/boxerOf.glb.", error);
-        setLoadState("error");
-      },
-    );
-
-    const animate = (now: number) => {
-      if (!active) return;
-      frame = window.requestAnimationFrame(animate);
-
-      if (model) {
-        if (isEnteringRef.current) {
-          if (approachStartedAt === null) approachStartedAt = now;
-          const duration = window.matchMedia("(prefers-reduced-motion: reduce)").matches
-            ? 700
-            : 2600;
-          const progress = Math.min(1, (now - approachStartedAt) / duration);
-          const eased = 1 - Math.pow(1 - progress, 3);
-          camera.position.z = initialDistance * (1 - 0.34 * eased);
-          camera.lookAt(cameraTarget);
-          model.rotation.y = Math.sin(now * 0.00022) * 0.06 + eased * 0.32;
-
-          if (now - lastProgressUpdate > 45 || progress === 1) {
-            lastProgressUpdate = now;
-            setApproachProgress(Math.round(progress * 100));
-          }
-          if (progress === 1) {
-            active = false;
-            onEnter();
-            return;
-          }
-        } else {
-          model.rotation.y = Math.sin(now * 0.00022) * 0.06;
-          model.position.y = modelBaseY + Math.sin(now * 0.001) * 0.025;
-        }
-      }
-
-      renderer.render(scene, camera);
-    };
-
-    const resizeObserver = new ResizeObserver(resize);
-    resizeObserver.observe(canvas);
-    window.addEventListener("resize", resize);
-    frame = window.requestAnimationFrame(animate);
-
-    return () => {
-      active = false;
-      window.cancelAnimationFrame(frame);
-      resizeObserver.disconnect();
-      window.removeEventListener("resize", resize);
-      if (model) disposeThreeObject(model);
-      renderer.dispose();
-    };
-  }, [onEnter, retryCount]);
-
-  const canEnter = loadState === "ready" && !isEntering;
-
-  return (
-    <div className={`intro${isEntering ? " is-entering" : ""}`} role="dialog" aria-label="Portfolio entrance">
-      <canvas key={retryCount} ref={canvasRef} className="intro-scene" aria-hidden="true" />
-      <div className="intro-copy">
-        <p className="intro-kicker">Personal portfolio · 2026</p>
-        <h1>
-          Aryasatya
-          <span>Naryama</span>
-        </h1>
-        <p className="intro-title">Data analyst · Web developer · Creative thinker</p>
-      </div>
-
-      <div className="intro-controls" aria-live="polite">
-        <p className="intro-status">
-          {isEntering
-            ? "Approaching model"
-            : loadState === "ready"
-              ? "Model ready"
-              : loadState === "error"
-                ? "Model could not be loaded"
-                : loadProgress === null
-                  ? "Preparing model"
-                  : `Loading model · ${loadProgress}%`}
-        </p>
-        {loadState === "loading" || isEntering ? (
-          <div
-            className={`intro-progress${loadProgress === null && !isEntering ? " is-indeterminate" : ""}`}
-            role="progressbar"
-            aria-label={isEntering ? "Approaching model" : "Loading 3D model"}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={isEntering ? approachProgress : (loadProgress ?? undefined)}
-          >
-            <span
-              style={{
-                width: isEntering
-                  ? `${approachProgress}%`
-                  : loadProgress === null
-                    ? undefined
-                    : `${loadProgress}%`,
-              }}
-            />
-          </div>
-        ) : loadState === "error" ? (
-          <button
-            className="intro-enter-button"
-            onClick={() => {
-              setLoadState("loading");
-              setLoadProgress(null);
-              setRetryCount((count) => count + 1);
-            }}
-          >
-            Retry model
-          </button>
-        ) : (
-          <button
-            className="intro-enter-button"
-            onClick={() => {
-              isEnteringRef.current = true;
-              setIsEntering(true);
-            }}
-            disabled={!canEnter}
-          >
-            Enter portfolio <span aria-hidden="true">↗</span>
-          </button>
-        )}
-      </div>
-    </div>
-  );
-}
-
-function HomeWelcomeFlight() {
-  return (
-    <div className="home-welcome-flight" aria-hidden="true">
-      <Bird className="home-welcome-bird bird-one" />
-      <Bird className="home-welcome-bird bird-two" />
-    </div>
-  );
-}
 
 function MusicPlayer({
   audioRef,
@@ -2141,74 +1060,6 @@ function GameArtwork({ project }: { project: Project }) {
   );
 }
 
-function PerformanceHud({
-  enabled,
-  renderFrameCounter,
-}: {
-  enabled: boolean;
-  renderFrameCounter: { current: number };
-}) {
-  const [fps, setFps] = useState<number | null>(null);
-
-  useEffect(() => {
-    if (
-      !enabled ||
-      window.matchMedia("(pointer: coarse), (max-width: 680px)").matches
-    ) {
-      return;
-    }
-
-    let frame = 0;
-    let intervalStart = performance.now();
-    let sampledFrameCount = renderFrameCounter.current;
-
-    const measure = (now: number) => {
-      frame = 0;
-      if (document.visibilityState === "hidden") return;
-
-      const elapsed = now - intervalStart;
-      if (elapsed >= 500) {
-        const renderedFrames = renderFrameCounter.current - sampledFrameCount;
-        setFps(Math.round((renderedFrames * 1000) / elapsed));
-        sampledFrameCount = renderFrameCounter.current;
-        intervalStart = now;
-      }
-      frame = requestAnimationFrame(measure);
-    };
-    const syncVisibility = () => {
-      if (document.visibilityState === "hidden") {
-        window.cancelAnimationFrame(frame);
-        frame = 0;
-      } else if (!frame) {
-        sampledFrameCount = renderFrameCounter.current;
-        intervalStart = performance.now();
-        frame = requestAnimationFrame(measure);
-      }
-    };
-
-    document.addEventListener("visibilitychange", syncVisibility);
-    syncVisibility();
-    return () => {
-      document.removeEventListener("visibilitychange", syncVisibility);
-      window.cancelAnimationFrame(frame);
-    };
-  }, [enabled]);
-
-  if (!enabled) return null;
-
-  return (
-    <output
-      className={`performance-hud${fps !== null && fps < 50 ? " is-low" : ""}`}
-      aria-label={`Current frame rate: ${fps ?? "measuring"} frames per second`}
-      aria-live="off"
-    >
-      <i />
-      <span>{fps ?? "--"}</span>
-      <small>FPS</small>
-    </output>
-  );
-}
-
 function SkillEnergyOrbit() {
   return (
     <span className="skill-energy-orbit" aria-hidden="true">
@@ -2222,13 +1073,11 @@ function SkillEnergyOrbit() {
 export default function App() {
   const initialHash =
     typeof window !== "undefined" ? window.location.hash.slice(1) : "";
-  const returningToScene =
-    navItems.includes(initialHash) && initialHash !== "home";
-  const [entered, setEntered] = useState(returningToScene);
-  const [introVisible, setIntroVisible] = useState(!returningToScene);
+  const startsInPortfolio = navItems.includes(initialHash) && initialHash !== "home";
+  const [entered, setEntered] = useState(startsInPortfolio);
+  const [introVisible, setIntroVisible] = useState(!startsInPortfolio);
   const [entryTransition, setEntryTransition] = useState(false);
   const [returnTransition, setReturnTransition] = useState(false);
-  const [homeWelcome, setHomeWelcome] = useState(false);
   const [active, setActive] = useState(initialHash || "home");
   const [menuOpen, setMenuOpen] = useState(false);
   const [project, setProject] = useState<Project | null>(null);
@@ -2240,7 +1089,6 @@ export default function App() {
   const audioRef = useRef<HTMLAudioElement>(null);
   const sfxAudioRef = useRef<HTMLAudioElement>(null);
   const lenisRef = useRef<Lenis | null>(null);
-  const renderFrameCounter = useRef(0);
   const scrollProgressRef = useRef<HTMLSpanElement>(null);
   const gameModalTimeoutRef = useRef<number | null>(null);
   const musicRequestRef = useRef(0);
@@ -2299,12 +1147,13 @@ export default function App() {
   useEffect(() => {
     if (!entryTransition) return;
 
-    const timer = window.setTimeout(() => {
-      setEntryTransition(false);
-      setIntroVisible(false);
-    }, window.matchMedia("(prefers-reduced-motion: reduce)").matches
-      ? 300
-      : SCENE_TRANSITION_DURATION);
+    const timer = window.setTimeout(
+      () => {
+        setEntryTransition(false);
+        setIntroVisible(false);
+      },
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 1 : 1200,
+    );
     return () => window.clearTimeout(timer);
   }, [entryTransition]);
 
@@ -2313,19 +1162,10 @@ export default function App() {
 
     const timer = window.setTimeout(
       () => setReturnTransition(false),
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches
-        ? 300
-        : SCENE_TRANSITION_DURATION,
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 1 : 1200,
     );
     return () => window.clearTimeout(timer);
   }, [returnTransition]);
-
-  useEffect(() => {
-    if (!homeWelcome) return;
-
-    const timer = window.setTimeout(() => setHomeWelcome(false), HOME_WELCOME_DURATION);
-    return () => window.clearTimeout(timer);
-  }, [homeWelcome]);
 
   const playSfx = useCallback(() => {
     if (!sfxOn) return;
@@ -2379,36 +1219,6 @@ export default function App() {
     }
   };
 
-  const enter = useCallback(() => {
-    setEntryTransition(true);
-    setReturnTransition(false);
-    setHomeWelcome(true);
-    setEntered(true);
-  }, []);
-
-  const returnToEntrance = () => {
-    void setMusicOn(false);
-    window.history.replaceState(
-      null,
-      "",
-      `${window.location.pathname}${window.location.search}`,
-    );
-    if (lenisRef.current) {
-      lenisRef.current.scrollTo(0, { immediate: true, force: true });
-    } else {
-      window.scrollTo(0, 0);
-    }
-    setProject(null);
-    setMenuOpen(false);
-    activeSectionRef.current = "home";
-    setActive("home");
-    setEntered(false);
-    setEntryTransition(false);
-    setReturnTransition(true);
-    setHomeWelcome(false);
-    setIntroVisible(true);
-  };
-
   useEffect(() => {
     if (
       window.matchMedia(
@@ -2433,12 +1243,12 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (introVisible || project || !entered) {
+    if (project || !entered || introVisible) {
       lenisRef.current?.stop();
     } else {
       lenisRef.current?.start();
     }
-  }, [introVisible, project, entered]);
+  }, [project, entered, introVisible]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -2446,7 +1256,8 @@ export default function App() {
       "cinematic-scroll",
       entered || (introVisible && returnTransition),
     );
-    return () => root.classList.remove("cinematic-scroll");
+    root.classList.toggle("portfolio-entrance", introVisible);
+    return () => root.classList.remove("cinematic-scroll", "portfolio-entrance");
   }, [entered, introVisible, returnTransition]);
 
   useEffect(() => {
@@ -2663,40 +1474,92 @@ export default function App() {
     window.location.href = `mailto:aryasatyya26@gmail.com?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(message)}`;
   };
 
+  const enterPortfolio = useCallback(() => {
+    setEntryTransition(true);
+    setReturnTransition(false);
+    setEntered(true);
+  }, []);
+
+  const returnToEntrance = () => {
+    void setMusicOn(false);
+    window.history.replaceState(
+      null,
+      "",
+      `${window.location.pathname}${window.location.search}`,
+    );
+    if (lenisRef.current) {
+      lenisRef.current.scrollTo(0, { immediate: true, force: true });
+    } else {
+      window.scrollTo(0, 0);
+    }
+    setProject(null);
+    setMenuOpen(false);
+    activeSectionRef.current = "home";
+    setActive("home");
+    setEntered(false);
+    setEntryTransition(false);
+    setReturnTransition(true);
+    setIntroVisible(true);
+  };
+
   return (
     <div
-      className={`app ${entered ? "experience-entered" : ""}${
-        introVisible ? " intro-visible" : ""
-      }${entryTransition ? " entry-transitioning" : ""}${
-        returnTransition ? " returning-to-entrance" : ""
-      }`}
+      className={[
+        "app",
+        entered ? "experience-entered" : "",
+        introVisible ? "intro-visible" : "",
+        entryTransition ? "entry-transitioning" : "",
+        returnTransition ? "returning-to-entrance" : "",
+      ]
+        .filter(Boolean)
+        .join(" ")}
       onClickCapture={handleInteractiveSfx}
     >
-      <FireBackground enabled={!playingGameUrl} />
-      <PersistentCharacterWorld
-        entered={entered}
-        introVisible={introVisible}
-        entryTransition={entryTransition}
-        returnTransition={returnTransition}
-        suspended={Boolean(playingGameUrl)}
-        section={active}
-        sectionIndex={Math.max(0, navItems.indexOf(active))}
-        activeSectionRef={activeSectionRef}
-        onEnter={enter}
-        renderFrameCounter={renderFrameCounter}
-      />
+      <MadaraBackground enabled={!playingGameUrl} />
       <BirdCursor />
-      <PerformanceHud
-        enabled={!playingGameUrl && entered && !introVisible}
-        renderFrameCounter={renderFrameCounter}
-      />
-      {homeWelcome && <HomeWelcomeFlight />}
+
+      {introVisible && (
+        <div
+          className={[
+            "entrance-layer",
+            entryTransition ? "intro-leaving" : "",
+            returnTransition ? "intro-returning" : "",
+          ]
+            .filter(Boolean)
+            .join(" ")}
+        >
+          <div
+            className="intro"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="entrance-title"
+          >
+            <div className="intro-copy">
+              <p className="intro-kicker">Personal portfolio · 2026</p>
+              <h1 id="entrance-title">
+                Aryasatya
+                <span>Naryama</span>
+              </h1>
+              <p className="intro-title">Data analyst · Web developer · Creative thinker</p>
+            </div>
+            <div className="intro-controls" aria-live="polite">
+              <button className="intro-enter-button" onClick={enterPortfolio}>
+                <span>Let&apos;s fight</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <div className="scroll-progress" aria-hidden="true">
         <span ref={scrollProgressRef} />
       </div>
 
-      <header className="site-header relative z-10">
+      <header
+        className="site-header relative z-10"
+        aria-hidden={introVisible}
+        inert={introVisible}
+      >
         <button
           className="monogram"
           onClick={returnToEntrance}
@@ -2735,7 +1598,7 @@ export default function App() {
         </p>
       </header>
 
-      <main>
+      <main aria-hidden={introVisible} inert={introVisible}>
         <section id="home" className={`hero${active === "home" ? " scene-active" : ""}`}>
           <div className="hero-coordinates">
             <span>06.2088° S</span>
