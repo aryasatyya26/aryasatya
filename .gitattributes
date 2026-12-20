@@ -149,3 +149,11 @@
 public/fire-bg.mp4    -filter -diff -merge -text
 public/boxerOf-poster.png -filter -diff -merge -text
 public/fire-bg-poster.jpg -filter -diff -merge -text
+public/guy-enterance.mp4 -filter -diff -merge -text
+public/guy-entrance-poster.jpg -filter -diff -merge -text
+public/guy-madara-loading.mp4 -filter -diff -merge -text
+public/guy-madara-loading-mobile.mp4 -filter -diff -merge -text
+public/guy-madara-loading-poster.jpg -filter -diff -merge -text
+public/loading-fight.mp3 -filter -diff -merge -text
+public/madara.mp4 -filter -diff -merge -text
+public/madara-poster.jpg -filter -diff -merge -text

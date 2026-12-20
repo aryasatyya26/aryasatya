@@ -5,13 +5,13 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#05080c" />
-    <link rel="preload" href="/guy-entrance-poster.jpg?v=1" as="image" fetchpriority="high" />
+    <link rel="preload" href="%BASE_URL%guy-entrance-poster.jpg?v=2" as="image" fetchpriority="high" />
     <link rel="icon" type="image/svg+xml" href="/an-mark.svg" />
     <title>ARYASATYA NARYAMA — Portfolio</title>
     <style>
       body {
         margin: 0;
-        background: #080d13 url("/guy-entrance-poster.jpg?v=1") center / cover no-repeat fixed;
+        background: #080d13 url("%BASE_URL%guy-entrance-poster.jpg?v=2") center / cover no-repeat fixed;
       }
       #root { min-height: 100vh; }
       #madara-background {
@@ -20,7 +20,7 @@
         z-index: 0;
         overflow: hidden;
         pointer-events: none;
-        background: #08060a url("/madara-poster.jpg?v=2") center / cover no-repeat;
+        background: #08060a var(--madara-poster-image) center / cover no-repeat;
       }
       #madara-background > video {
         display: block;
@@ -42,16 +42,21 @@
   </head>
   <body>
     <!-- figma:body-start -->
-    <div id="madara-background" class="is-inactive" aria-hidden="true">
+    <div
+      id="madara-background"
+      class="is-inactive"
+      style="--madara-poster-image: url('%BASE_URL%madara-poster.jpg?v=3')"
+      aria-hidden="true"
+    >
       <video
         id="madara-background-video"
         loop
         muted
         playsinline
         preload="none"
-        poster="/madara-poster.jpg?v=2"
+        poster="%BASE_URL%madara-poster.jpg?v=3"
       >
-        <source src="/madara.mp4?v=3" type="video/mp4" />
+        <source src="%BASE_URL%madara.mp4?v=4" type="video/mp4" />
       </video>
       <div class="madara-background-overlay"></div>
     </div>

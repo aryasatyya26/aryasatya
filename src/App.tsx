@@ -1565,7 +1565,7 @@ export default function App() {
       <audio
         ref={loadingAudioRef}
         className="entry-loading-audio"
-        src="/loading-fight.mp3"
+        src={`${import.meta.env.BASE_URL}loading-fight.mp3?v=3`}
         preload="auto"
       />
       <BirdCursor />
@@ -1585,6 +1585,9 @@ export default function App() {
             role="dialog"
             aria-modal="true"
             aria-labelledby="entrance-title"
+            style={{
+              backgroundImage: `url("${import.meta.env.BASE_URL}guy-entrance-poster.jpg?v=2")`,
+            }}
           >
             <video
               className="guy-entrance-video"
@@ -1593,10 +1596,13 @@ export default function App() {
               muted
               playsInline
               preload="auto"
-              poster="/guy-entrance-poster.jpg?v=1"
+              poster={`${import.meta.env.BASE_URL}guy-entrance-poster.jpg?v=2`}
               aria-hidden="true"
             >
-              <source src="/guy-enterance.mp4?v=1" type="video/mp4" />
+              <source
+                src={`${import.meta.env.BASE_URL}guy-enterance.mp4?v=2`}
+                type="video/mp4"
+              />
             </video>
             <div className="guy-entrance-overlay" aria-hidden="true" />
             <div className="intro-copy">
@@ -1630,7 +1636,7 @@ export default function App() {
             muted
             playsInline
             preload="auto"
-            poster="/guy-madara-loading-poster.jpg"
+            poster={`${import.meta.env.BASE_URL}guy-madara-loading-poster.jpg?v=2`}
             onEnded={() => {
               setEntryTransition(false);
               setIntroVisible(false);
@@ -1645,7 +1651,15 @@ export default function App() {
               setLoadingTransition(true);
             }}
           >
-            <source src="/guy-madara-loading-web.mp4" type="video/mp4" />
+            <source
+              media="(max-width: 680px)"
+              src={`${import.meta.env.BASE_URL}guy-madara-loading-mobile.mp4?v=1`}
+              type="video/mp4"
+            />
+            <source
+              src={`${import.meta.env.BASE_URL}guy-madara-loading.mp4?v=3`}
+              type="video/mp4"
+            />
           </video>
         </div>
       )}
