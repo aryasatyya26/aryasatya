@@ -305,8 +305,10 @@ function Bird({ className = "" }: { className?: string }) {
 
 const MadaraBackground = memo(function MadaraBackground({
   enabled,
+  warm,
 }: {
   enabled: boolean;
+  warm?: boolean;
 }) {
   useEffect(() => {
     const background = document.getElementById("madara-background");
@@ -319,38 +321,50 @@ const MadaraBackground = memo(function MadaraBackground({
     const useStaticBackground = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     background.classList.toggle("is-inactive", !enabled);
     background.classList.toggle("is-static", useStaticBackground);
-    video.preload = enabled && !useStaticBackground ? "auto" : "none";
-    video.autoplay = enabled && !useStaticBackground;
+    video.preload = !useStaticBackground && (warm || enabled) ? "auto" : "none";
+    video.autoplay = !useStaticBackground;
+    video.loop = true;
+    video.muted = true;
+    video.playsInline = true;
 
     const showVideo = () => video.classList.add("is-ready");
     const resumePlayback = () => {
-      if (!enabled || useStaticBackground || document.visibilityState !== "visible" || !video.paused) {
+      if (!warm && !enabled) {
+        return;
+      }
+      if (useStaticBackground || document.visibilityState !== "visible" || (!video.paused && video.readyState >= 2)) {
         return;
       }
       void video.play().catch((error: unknown) => {
-        if (document.visibilityState === "visible" && enabled) {
+        if (document.visibilityState === "visible" && (warm || enabled)) {
           console.error("Unable to play the Madara background video.", error);
         }
       });
     };
 
     video.addEventListener("loadeddata", showVideo);
+    video.addEventListener("canplaythrough", showVideo);
     video.addEventListener("pause", resumePlayback);
     video.addEventListener("canplay", resumePlayback);
+    video.addEventListener("stalled", resumePlayback);
+    video.addEventListener("waiting", resumePlayback);
     document.addEventListener("visibilitychange", resumePlayback);
-    if (!enabled || useStaticBackground) {
+    if (useStaticBackground) {
       video.pause();
-    } else {
+    } else if (warm || enabled) {
       resumePlayback();
     }
 
     return () => {
       video.removeEventListener("loadeddata", showVideo);
+      video.removeEventListener("canplaythrough", showVideo);
       video.removeEventListener("pause", resumePlayback);
       video.removeEventListener("canplay", resumePlayback);
+      video.removeEventListener("stalled", resumePlayback);
+      video.removeEventListener("waiting", resumePlayback);
       document.removeEventListener("visibilitychange", resumePlayback);
     };
-  }, [enabled]);
+  }, [enabled, warm]);
 
   return null;
 });
@@ -1077,6 +1091,8 @@ export default function App() {
   const [entered, setEntered] = useState(startsInPortfolio);
   const [introVisible, setIntroVisible] = useState(!startsInPortfolio);
   const [entryTransition, setEntryTransition] = useState(false);
+  const [loadingActive, setLoadingActive] = useState(false);
+  const [loadingTransition, setLoadingTransition] = useState(false);
   const [returnTransition, setReturnTransition] = useState(false);
   const [active, setActive] = useState(initialHash || "home");
   const [menuOpen, setMenuOpen] = useState(false);
@@ -1087,6 +1103,8 @@ export default function App() {
   const [sfxOn, setSfxOn] = useState(true);
   const [toast, setToast] = useState("");
   const audioRef = useRef<HTMLAudioElement>(null);
+  const loadingAudioRef = useRef<HTMLAudioElement>(null);
+  const loadingVideoRef = useRef<HTMLVideoElement>(null);
   const sfxAudioRef = useRef<HTMLAudioElement>(null);
   const lenisRef = useRef<Lenis | null>(null);
   const scrollProgressRef = useRef<HTMLSpanElement>(null);
@@ -1145,17 +1163,17 @@ export default function App() {
   }, [menuOpen]);
 
   useEffect(() => {
-    if (!entryTransition) return;
+    if (!loadingTransition) return;
 
     const timer = window.setTimeout(
       () => {
-        setEntryTransition(false);
-        setIntroVisible(false);
+        setLoadingActive(false);
+        setLoadingTransition(false);
       },
       window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 1 : 1200,
     );
     return () => window.clearTimeout(timer);
-  }, [entryTransition]);
+  }, [loadingTransition]);
 
   useEffect(() => {
     if (!returnTransition) return;
@@ -1187,6 +1205,7 @@ export default function App() {
     if (!(event.target instanceof Element)) return;
     const control = event.target.closest("button,a");
     if (!control) return;
+    if (control.matches(".intro-enter-button")) return;
     playSfx();
   };
 
@@ -1475,6 +1494,25 @@ export default function App() {
   };
 
   const enterPortfolio = useCallback(() => {
+    const loadingAudio = loadingAudioRef.current;
+    if (!loadingAudio) {
+      console.error("The loading-fight.mp3 audio element is missing.");
+      setToast("Loading audio is unavailable.");
+      window.setTimeout(() => setToast(""), 4000);
+    } else {
+      loadingAudio.pause();
+      loadingAudio.currentTime = 0;
+      loadingAudio.loop = false;
+      loadingAudio.volume = 1;
+      void loadingAudio.play().catch((error: unknown) => {
+        console.error("Unable to play loading-fight.mp3.", error);
+        setToast("Loading audio could not start. Check browser audio settings.");
+        window.setTimeout(() => setToast(""), 4000);
+      });
+    }
+
+    setLoadingTransition(false);
+    setLoadingActive(true);
     setEntryTransition(true);
     setReturnTransition(false);
     setEntered(true);
@@ -1482,6 +1520,11 @@ export default function App() {
 
   const returnToEntrance = () => {
     void setMusicOn(false);
+    loadingAudioRef.current?.pause();
+    if (loadingAudioRef.current) loadingAudioRef.current.currentTime = 0;
+    loadingVideoRef.current?.pause();
+    setLoadingActive(false);
+    setLoadingTransition(false);
     window.history.replaceState(
       null,
       "",
@@ -1515,7 +1558,16 @@ export default function App() {
         .join(" ")}
       onClickCapture={handleInteractiveSfx}
     >
-      <MadaraBackground enabled={!playingGameUrl} />
+      <MadaraBackground
+        enabled={!playingGameUrl && !introVisible}
+        warm={!playingGameUrl}
+      />
+      <audio
+        ref={loadingAudioRef}
+        className="entry-loading-audio"
+        src="/loading-fight.mp3"
+        preload="auto"
+      />
       <BirdCursor />
 
       {introVisible && (
@@ -1534,6 +1586,19 @@ export default function App() {
             aria-modal="true"
             aria-labelledby="entrance-title"
           >
+            <video
+              className="guy-entrance-video"
+              autoPlay
+              loop
+              muted
+              playsInline
+              preload="auto"
+              poster="/guy-entrance-poster.jpg?v=1"
+              aria-hidden="true"
+            >
+              <source src="/guy-enterance.mp4?v=1" type="video/mp4" />
+            </video>
+            <div className="guy-entrance-overlay" aria-hidden="true" />
             <div className="intro-copy">
               <p className="intro-kicker">Personal portfolio · 2026</p>
               <h1 id="entrance-title">
@@ -1548,6 +1613,40 @@ export default function App() {
               </button>
             </div>
           </div>
+        </div>
+      )}
+
+      {loadingActive && (
+        <div
+          className={`fight-loading${loadingTransition ? " is-transitioning" : ""}`}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Portfolio loading"
+        >
+          <video
+            ref={loadingVideoRef}
+            className="fight-loading-video"
+            autoPlay
+            muted
+            playsInline
+            preload="auto"
+            poster="/guy-madara-loading-poster.jpg"
+            onEnded={() => {
+              setEntryTransition(false);
+              setIntroVisible(false);
+              setLoadingTransition(true);
+            }}
+            onError={(event) => {
+              console.error("Unable to play guy-madara-loading.mp4.", event.currentTarget.error);
+              setToast("Loading video could not play. Continuing to the portfolio.");
+              window.setTimeout(() => setToast(""), 4000);
+              setEntryTransition(false);
+              setIntroVisible(false);
+              setLoadingTransition(true);
+            }}
+          >
+            <source src="/guy-madara-loading-web.mp4" type="video/mp4" />
+          </video>
         </div>
       )}
 
