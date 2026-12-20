@@ -1112,6 +1112,10 @@ export default function App() {
   const musicRequestRef = useRef(0);
   const activeSectionRef = useRef(active);
   const enteredRef = useRef(entered);
+  const loadingVideoSource =
+    typeof window !== "undefined" && window.matchMedia("(max-width: 680px)").matches
+      ? `${import.meta.env.BASE_URL}guy-madara-loading-mobile.mp4?v=1`
+      : `${import.meta.env.BASE_URL}guy-madara-loading.mp4?v=3`;
   enteredRef.current = entered;
   useEffect(() => {
     document.querySelectorAll<HTMLLinkElement>('link[rel~="icon"]').forEach((icon) => {
@@ -1175,6 +1179,94 @@ export default function App() {
     );
     return () => window.clearTimeout(timer);
   }, [loadingTransition]);
+
+  useEffect(() => {
+    if (!loadingActive) return;
+
+    const video = loadingVideoRef.current;
+    const reportLoadingFailure = (message: string) => {
+      setToast(message);
+      window.setTimeout(() => setToast(""), 4000);
+    };
+    if (!video) {
+      console.error("The portfolio loading video element is missing.");
+      reportLoadingFailure("Loading video is unavailable. Continuing to the portfolio.");
+      setEntryTransition(false);
+      setIntroVisible(false);
+      setLoadingTransition(true);
+      return;
+    }
+
+    let playbackTimer = 0;
+    const finishLoading = () => {
+      setEntryTransition(false);
+      setIntroVisible(false);
+      setLoadingTransition(true);
+    };
+    const blockScroll = (event: Event) => event.preventDefault();
+    const blockScrollKeys = (event: KeyboardEvent) => {
+      if (
+        [" ", "ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End"].includes(
+          event.key,
+        )
+      ) {
+        event.preventDefault();
+      }
+    };
+    const clearPlaybackTimer = () => {
+      window.clearTimeout(playbackTimer);
+    };
+    const startPlayback = () => {
+      if (!video.paused) return;
+      void video.play().catch((error: unknown) => {
+        console.error("Unable to start the portfolio loading video.", error);
+        reportLoadingFailure("Loading video could not start. Continuing to the portfolio.");
+        finishLoading();
+      });
+    };
+    const onWaiting = () => {
+      clearPlaybackTimer();
+      playbackTimer = window.setTimeout(() => {
+        if (video.readyState < HTMLMediaElement.HAVE_FUTURE_DATA) {
+          console.error("The portfolio loading video stopped buffering.");
+          reportLoadingFailure("Loading video stalled. Continuing to the portfolio.");
+          finishLoading();
+        }
+      }, 15000);
+    };
+    const onPlaying = () => clearPlaybackTimer();
+
+    window.addEventListener("wheel", blockScroll, { capture: true, passive: false });
+    window.addEventListener("touchmove", blockScroll, { capture: true, passive: false });
+    window.addEventListener("keydown", blockScrollKeys, true);
+    video.addEventListener("canplay", startPlayback, { once: true });
+    video.addEventListener("playing", onPlaying);
+    video.addEventListener("waiting", onWaiting);
+    video.addEventListener("stalled", onWaiting);
+
+    playbackTimer = window.setTimeout(() => {
+      if (video.paused || video.readyState < HTMLMediaElement.HAVE_FUTURE_DATA) {
+        console.error("The portfolio loading video did not start in time.");
+        reportLoadingFailure("Loading video did not start. Continuing to the portfolio.");
+        finishLoading();
+      }
+    }, 30000);
+    if (video.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) {
+      video.removeEventListener("canplay", startPlayback);
+      startPlayback();
+    }
+
+    return () => {
+      clearPlaybackTimer();
+      window.removeEventListener("wheel", blockScroll, true);
+      window.removeEventListener("touchmove", blockScroll, true);
+      window.removeEventListener("keydown", blockScrollKeys, true);
+      video.removeEventListener("canplay", startPlayback);
+      video.removeEventListener("playing", onPlaying);
+      video.removeEventListener("waiting", onWaiting);
+      video.removeEventListener("stalled", onWaiting);
+    };
+  }, [loadingActive]);
 
   useEffect(() => {
     return () => document.documentElement.classList.remove("portfolio-loading");
@@ -1499,6 +1591,8 @@ export default function App() {
   };
 
   const enterPortfolio = useCallback(() => {
+    if (loadingActive) return;
+
     document.documentElement.classList.add("portfolio-loading");
     const loadingAudio = loadingAudioRef.current;
     if (!loadingAudio) {
@@ -1522,14 +1616,13 @@ export default function App() {
     setEntryTransition(true);
     setReturnTransition(false);
     setEntered(true);
-  }, []);
+  }, [loadingActive]);
 
   const returnToEntrance = () => {
     document.documentElement.classList.remove("portfolio-loading");
     void setMusicOn(false);
-    loadingAudioRef.current?.pause();
-    if (loadingAudioRef.current) loadingAudioRef.current.currentTime = 0;
     loadingVideoRef.current?.pause();
+    if (loadingVideoRef.current) loadingVideoRef.current.currentTime = 0;
     setLoadingActive(false);
     setLoadingTransition(false);
     window.history.replaceState(
@@ -1645,6 +1738,7 @@ export default function App() {
             playsInline
             preload="auto"
             poster={`${import.meta.env.BASE_URL}guy-madara-loading-poster.jpg?v=2`}
+            src={loadingVideoSource}
             onEnded={() => {
               setEntryTransition(false);
               setIntroVisible(false);
@@ -1658,17 +1752,7 @@ export default function App() {
               setIntroVisible(false);
               setLoadingTransition(true);
             }}
-          >
-            <source
-              media="(max-width: 680px)"
-              src={`${import.meta.env.BASE_URL}guy-madara-loading-mobile.mp4?v=1`}
-              type="video/mp4"
-            />
-            <source
-              src={`${import.meta.env.BASE_URL}guy-madara-loading.mp4?v=3`}
-              type="video/mp4"
-            />
-          </video>
+          />
         </div>
       )}
 
