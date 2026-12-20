@@ -1167,6 +1167,7 @@ export default function App() {
 
     const timer = window.setTimeout(
       () => {
+        document.documentElement.classList.remove("portfolio-loading");
         setLoadingActive(false);
         setLoadingTransition(false);
       },
@@ -1174,6 +1175,10 @@ export default function App() {
     );
     return () => window.clearTimeout(timer);
   }, [loadingTransition]);
+
+  useEffect(() => {
+    return () => document.documentElement.classList.remove("portfolio-loading");
+  }, []);
 
   useEffect(() => {
     if (!returnTransition) return;
@@ -1494,6 +1499,7 @@ export default function App() {
   };
 
   const enterPortfolio = useCallback(() => {
+    document.documentElement.classList.add("portfolio-loading");
     const loadingAudio = loadingAudioRef.current;
     if (!loadingAudio) {
       console.error("The loading-fight.mp3 audio element is missing.");
@@ -1519,6 +1525,7 @@ export default function App() {
   }, []);
 
   const returnToEntrance = () => {
+    document.documentElement.classList.remove("portfolio-loading");
     void setMusicOn(false);
     loadingAudioRef.current?.pause();
     if (loadingAudioRef.current) loadingAudioRef.current.currentTime = 0;
@@ -1552,6 +1559,7 @@ export default function App() {
         entered ? "experience-entered" : "",
         introVisible ? "intro-visible" : "",
         entryTransition ? "entry-transitioning" : "",
+        loadingActive ? "loading-active" : "",
         returnTransition ? "returning-to-entrance" : "",
       ]
         .filter(Boolean)
